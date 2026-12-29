@@ -1,3 +1,4 @@
+
 name = "agu"
 main = "src/index.js"
 compatibility_date = "2026-12-29"
@@ -6,6 +7,7 @@ workers_dev = true
 [assets]
 directory = "./public"
 binding = "ASSETS"
+run_worker_first = ["/api/*"]
 
 [[d1_databases]]
 binding = "DB"
@@ -13,13 +15,11 @@ database_name = "a-share-margin-db"
 database_id = "0187c1c0-940d-4e90-94c4-42e9de6fae6e"
 migrations_dir = "migrations"
 
-# Cloudflare Cron uses UTC. These run on weekdays at 10:30, 12:00 and 16:30 Beijing time.
+# Cloudflare Cron：北京时间工作日 10:30、12:00、16:30
 [triggers]
 crons = ["30 2 * * 1-5", "0 4 * * 1-5", "30 8 * * 1-5"]
 
-# Enable only after confirming that diyixiangxian.dpdns.org is an active zone
-# in the same Cloudflare account. Otherwise deploy to workers.dev first and
-# bind the hostname later in the dashboard.
+# 确认域名在同一个 Cloudflare 账户后再启用
 # [[routes]]
 # pattern = "2.diyixiangxian.dpdns.org"
 # custom_domain = true
