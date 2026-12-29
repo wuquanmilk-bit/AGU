@@ -529,7 +529,13 @@ export default {
       }
     }
 
-    return env.ASSETS.fetch(request);
+    if (!env.ASSETS) {
+  return json({
+    error: "ASSETS 未绑定，请检查 Cloudflare 静态资源配置"
+  }, 500);
+}
+
+return env.ASSETS.fetch(request);
   },
 
   async scheduled(controller, env, ctx) {
