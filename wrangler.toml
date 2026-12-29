@@ -10,7 +10,7 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "a-share-margin-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "0187c1c0-940d-4e90-94c4-42e9de6fae6e"
 migrations_dir = "migrations"
 
 # Cloudflare Cron uses UTC. These run on weekdays at 10:30, 12:00 and 16:30 Beijing time.
