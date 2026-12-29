@@ -2,10 +2,16 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#3478f6">
-<meta name="description" content="沪深京A股两融余额看板：最新余额、较昨日与本周变化、2013-2027走势与明细，每个交易日自动更新。">
+<meta name="description" content="沪深京A股两融余额看板：最新余额、较昨日与本周变化、历史走势与明细，每个交易日自动更新。">
 <title>A股两融余额 · 今日看板</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="两融看板">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%233478f6'/><path d='M18 66l18-22 14 12 30-30' stroke='white' stroke-width='9' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
 :root{
@@ -27,7 +33,13 @@ body{
   font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
   -webkit-font-smoothing:antialiased
 }
-.wrap{max-width:1180px;margin:auto;padding:26px 22px 46px}
+.wrap{max-width:1180px;margin:auto;padding:26px 22px 46px;padding-bottom:calc(46px + env(safe-area-inset-bottom))}
+.install{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 14px;padding:10px 14px;
+  border:1px solid #cfe0ff;border-radius:12px;background:#eef5ff;color:#2a5aa8;font-size:13px}
+.install.hidden{display:none}
+.install button{border:0;background:#3478f6;color:#fff;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
+.install .hidden{display:none}
+.install .close{border:0;background:transparent;color:#2a5aa8;font-size:16px;line-height:1;cursor:pointer;padding:0 2px}
 
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
 .eyebrow{color:var(--blue);font-weight:700;letter-spacing:1px;font-size:12px}
@@ -154,6 +166,14 @@ tbody tr:hover td{background:#fafcff}
   </div>
 </header>
 
+<div class="install hidden" id="install">
+  <span id="installText">把看板装到桌面，打开就是全屏，不用每次找网址。</span>
+  <span style="display:flex;gap:8px;align-items:center">
+    <button type="button" id="installBtn">添加到桌面</button>
+    <button type="button" class="close" id="installClose" aria-label="关闭">×</button>
+  </span>
+</div>
+
 <div class="alert hidden" id="banner" role="status"></div>
 
 <section class="kpis" aria-label="核心指标">
@@ -199,6 +219,33 @@ tbody tr:hover td{background:#fafcff}
   </div>
   <div id="chart" class="chart" aria-label="两融余额走势"></div>
   <div class="note" id="chartNote">图中是每个交易日的两融余额；下方明细里红色表示较前一日增加，绿色表示减少。</div>
+</section>
+
+<section class="panel" id="futPanel">
+  <div class="panel-head">
+    <h2>股指期货持仓（净多单）</h2>
+    <div class="toolbar"><span class="count" id="futDate">—</span></div>
+  </div>
+  <div class="tablewrap">
+    <table class="fut">
+      <thead>
+        <tr>
+          <th>品种</th>
+          <th>中信净多单变化</th>
+          <th>中信净持仓</th>
+          <th>全市场净多单变化</th>
+          <th>全市场净持仓</th>
+        </tr>
+      </thead>
+      <tbody id="futBody">
+        <tr><td colspan="5" class="empty">正在加载…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note" id="futNote">
+    口径：净多单变化 = 当日多头持仓增减 − 空头持仓增减（手），正值为加多/减空，负值为加空/减多。
+    中信指中信期货（代客）席位；全市场为中金所前 20 名会员合计，不是全市场真实持仓。数据来自中金所每日持仓排名，收盘后约 15:30 更新。
+  </div>
 </section>
 
 <section class="panel">
@@ -256,7 +303,7 @@ tbody tr:hover td{background:#fafcff}
   const RENDER_LIMIT = 1000;
   const RANGES = { '1m': 31, '3m': 92, '6m': 183, '1y': 366, all: null };
 
-  const state = { range: '1m', rows: [], summary: null };
+  const state = { range: '1m', rows: [], history: [], summary: null, syncText: '' };
   let chart = null;
   let echartsPromise = null;
   let seq = 0;
@@ -319,6 +366,7 @@ tbody tr:hover td{background:#fafcff}
     if (echartsPromise) return echartsPromise;
 
     const sources = [
+      '/assets/echarts.min.js',
       'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js',
       'https://registry.npmmirror.com/echarts/5.5.1/files/dist/echarts.min.js',
       'https://cdn.bootcdn.net/ajax/libs/echarts/5.5.1/echarts.min.js'
@@ -342,13 +390,104 @@ tbody tr:hover td{background:#fafcff}
 
   /* ------------------------------ 数据获取 ------------------------------ */
 
+  const syncStamp = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('zh-CN', {
+      timeZone: CN_TZ, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+    }).format(d);
+  };
+
+  async function loadHealth() {
+    try {
+      const health = await request('/api/health');
+      const last = health && health.lastSync;
+      state.syncText = last && last.startedAt ? syncStamp(last.startedAt) : '';
+      if (state.summary) renderSummary(state.summary);
+    } catch {
+      /* 健康检查失败不影响主流程 */
+    }
+  }
+
   async function loadSummary() {
     const summary = await request('/api/summary');
     state.summary = summary;
     renderSummary(summary);
+    loadHealth();
   }
 
-  async function loadSeries({ silent = false } = {}) {
+  /* ------------------------------ 股指期货持仓 ---------------------------- */
+
+  const fmtHand = (n) => {
+    const num = Number(n);
+    if (!Number.isFinite(num)) return '—';
+    return (num > 0 ? '+' : num < 0 ? '−' : '') + Math.abs(num).toLocaleString('zh-CN');
+  };
+
+  const toneOf = (n) => (n > 0 ? 'up-text' : n < 0 ? 'down-text' : '');
+
+  function renderFutures(body) {
+    const tbody = $('futBody');
+    tbody.textContent = '';
+
+    if (!body || !body.ok || !Array.isArray(body.products) || !body.products.length) {
+      $('futDate').textContent = '暂无数据';
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 5;
+      td.className = 'empty';
+      td.textContent = (body && body.error) || '中金所持仓数据暂不可用';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    $('futDate').textContent = body.date + ' 收盘';
+
+    const rows = body.products.map((item) => [
+      item.name,
+      [fmtHand(item.citic.delta), toneOf(item.citic.delta)],
+      [fmtHand(item.citic.net), toneOf(item.citic.net)],
+      [fmtHand(item.all.delta), toneOf(item.all.delta)],
+      [fmtHand(item.all.net), toneOf(item.all.net)]
+    ]);
+
+    const total = body.total || {};
+    rows.push([
+      '合计',
+      [fmtHand(total.citicDelta), toneOf(total.citicDelta)],
+      ['—', ''],
+      [fmtHand(total.allDelta), toneOf(total.allDelta)],
+      ['—', '']
+    ]);
+
+    rows.forEach((cells) => {
+      const tr = document.createElement('tr');
+      cells.forEach((cell, index) => {
+        const td = document.createElement('td');
+        if (index === 0) {
+          td.textContent = cell;
+        } else {
+          td.textContent = cell[0];
+          if (cell[1]) td.className = cell[1];
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  async function loadFutures() {
+    try {
+      renderFutures(await request('/api/futures'));
+    } catch (error) {
+      renderFutures({ ok: false, error: '持仓数据读取失败：' + error.message });
+    }
+  }
+
+  // 全量历史只取一次；范围按钮只在本地切图，表格始终显示全部历史
+  async function loadAll({ silent = false } = {}) {
     const mySeq = ++seq;
     if (controller) controller.abort();
     controller = new AbortController();
@@ -356,17 +495,11 @@ tbody tr:hover td{background:#fafcff}
 
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT);
 
-    const today = todayCN();
-    const days = RANGES[state.range];
-    const displayStart = days ? shiftDate(today, -days) : '1990-01-01';
-    // 多取 15 天，用来算区间首行的“较前一日”
-    const fetchStart = shiftDate(displayStart, -15);
-
     setBusy(true);
     if (!silent) hideAlert();
 
     try {
-      const query = new URLSearchParams({ start: fetchStart, end: today, period: 'daily', limit: String(MAX_ROWS) });
+      const query = new URLSearchParams({ start: '1990-01-01', end: todayCN(), period: 'daily', limit: String(MAX_ROWS) });
       const body = await request('/api/data?' + query.toString(), { signal: controller.signal });
       if (mySeq !== seq) return;
 
@@ -380,18 +513,16 @@ tbody tr:hover td{background:#fafcff}
         .filter((row) => row.date && [row.rz, row.rq, row.total].every(Number.isFinite));
 
       // 日变化一律用“前一个交易日”算，和首屏口径一致
-      const withChange = all.map((row, index) => ({
+      state.history = all.map((row, index) => ({
         ...row,
         change: index > 0 ? row.total - all[index - 1].total : null
       }));
 
-      state.rows = withChange.filter((row) => row.date >= displayStart);
-
-      renderChart();
+      applyRange();
       renderTable();
 
-      if (!state.rows.length) {
-        showAlert('当前范围没有数据。可以点「↻ 立即更新」拉一次，或在部署端执行全量回填。');
+      if (!state.history.length) {
+        showAlert('当前没有数据。可以点「↻ 立即更新」拉一次，或在部署端执行全量回填。');
       }
     } catch (error) {
       if (mySeq !== seq) return;
@@ -405,6 +536,19 @@ tbody tr:hover td{background:#fafcff}
         controller = null;
       }
     }
+  }
+
+  // 只影响上方图表，不动表格
+  function applyRange() {
+    const days = RANGES[state.range];
+    if (!days) {
+      state.rows = state.history;
+      renderChart();
+      return;
+    }
+    const start = shiftDate(todayCN(), -days);
+    state.rows = state.history.filter((row) => row.date >= start);
+    renderChart();
   }
 
   function setBusy(busy) {
@@ -463,14 +607,16 @@ tbody tr:hover td{background:#fafcff}
       $('weekMeta').textContent = '缺少上周收盘数据';
     }
 
-    $('status').textContent = '最新 ' + latest.date + '　｜　自动更新 08:30 / 18:30 / 20:30 / 22:30';
+    $('status').textContent = '最新 ' + latest.date +
+      '　｜　自动更新 08:30 / 18:30 / 20:30 / 22:30' +
+      (state.syncText ? '　｜　最近同步 ' + state.syncText : '');
 
     if (latest.date !== today) {
       const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
       if (weekday === 0 || weekday === 6) {
         showAlert('今天是周末，交易所不披露两融数据，显示最近一个交易日（' + latest.date + '）。', 'info');
       } else {
-        showAlert('今天（' + today + '）的两融数据通常在收盘后 19:00 左右披露；系统 18:30 / 20:30 / 22:30 会自动重试，当前显示最近一次数据（' + latest.date + '）。', 'info');
+        showAlert('今天（' + today + '）的两融数据通常在收盘后 19:00 左右披露，偶尔会拖到次日早间；系统 08:30 / 18:30 / 20:30 / 22:30 会自动重试，当前显示最近一次数据（' + latest.date + '）。', 'info');
       }
     }
   }
@@ -568,8 +714,8 @@ tbody tr:hover td{background:#fafcff}
     const keyword = $('search').value.trim();
     const rows = [];
 
-    for (let i = state.rows.length - 1; i >= 0; i -= 1) {
-      const row = state.rows[i];
+    for (let i = state.history.length - 1; i >= 0; i -= 1) {
+      const row = state.history[i];
       if (keyword && !row.date.includes(keyword)) continue;
 
       const cls = Number.isFinite(row.change) ? (row.change > 0 ? 'up-text' : row.change < 0 ? 'down-text' : '') : '';
@@ -584,7 +730,7 @@ tbody tr:hover td{background:#fafcff}
       );
     }
 
-    $('count').textContent = rows.length + ' / ' + state.rows.length + ' 条';
+    $('count').textContent = rows.length + ' / ' + state.history.length + ' 条';
     $('tbody').innerHTML = rows.length
       ? rows.slice(0, RENDER_LIMIT).join('')
       : '<tr><td colspan="5" class="empty">没有符合条件的数据</td></tr>';
@@ -611,19 +757,19 @@ tbody tr:hover td{background:#fafcff}
       item.classList.toggle('active', active);
       item.setAttribute('aria-pressed', String(active));
     });
-    loadSeries();
+    applyRange();
   });
 
   $('search').addEventListener('input', renderTable);
 
   $('download').addEventListener('click', () => {
-    if (!state.rows.length) {
+    if (!state.history.length) {
       showAlert('当前没有可导出的数据。');
       return;
     }
 
     const lines = [['日期', '两融余额(亿元)', '较前一日(亿元)', '融资余额(亿元)', '融券余额(亿元)']];
-    state.rows.forEach((row) => {
+    state.history.forEach((row) => {
       lines.push([
         row.date,
         row.total.toFixed(2),
@@ -637,7 +783,7 @@ tbody tr:hover td{background:#fafcff}
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = '两融余额_' + state.rows[0].date + '_' + state.rows[state.rows.length - 1].date + '.csv';
+    link.download = '两融余额_' + state.history[0].date + '_' + state.history[state.history.length - 1].date + '.csv';
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -650,7 +796,7 @@ tbody tr:hover td{background:#fafcff}
 
     try {
       const result = await request('/api/sync', { method: 'POST' });
-      await Promise.all([loadSummary(), loadSeries({ silent: true })]);
+      await Promise.all([loadSummary(), loadAll({ silent: true }), loadFutures()]);
 
       showAlert('已更新：写入 ' + (result.rowsWritten ?? 0) + ' 行，最新数据日期 ' +
         (result.latestDate || (state.summary && state.summary.latest && state.summary.latest.date) || '—') + '。', 'info');
@@ -674,7 +820,52 @@ tbody tr:hover td{background:#fafcff}
     $('status').textContent = '汇总接口读取失败';
     showAlert('读取失败：' + error.message);
   });
-  loadSeries();
+  loadAll();
+  loadFutures();
+
+  /* ------------------------------ PWA 安装 ------------------------------ */
+
+  const standalone = window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true;
+  const installBox = $('install');
+  let deferredPrompt = null;
+
+  if (!standalone && !localStorage.getItem('installDismissed')) {
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    if (isIOS) {
+      $('installText').textContent = 'iPhone：点浏览器底部「分享」，选「添加到主屏幕」，就能像 App 一样全屏打开。';
+      $('installBtn').classList.add('hidden');
+      installBox.classList.remove('hidden');
+    }
+  }
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    if (standalone || localStorage.getItem('installDismissed')) return;
+    installBox.classList.remove('hidden');
+    $('installText').textContent = '把看板装到桌面，打开就是全屏，不用每次找网址。';
+    $('installBtn').classList.remove('hidden');
+  });
+
+  $('installBtn').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    installBox.classList.add('hidden');
+  });
+
+  $('installClose').addEventListener('click', () => {
+    installBox.classList.add('hidden');
+    localStorage.setItem('installDismissed', '1');
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => null);
+    });
+  }
 })();
 </script>
 </body>

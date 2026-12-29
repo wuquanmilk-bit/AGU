@@ -624,6 +624,198 @@ async function handleStatus(request, env, headers) {
   return json({ runs: runs.results || [] }, 200, headers);
 }
 
+/* ----------------------------- 股指期货持仓 ------------------------------ */
+
+/* 中金所每日持仓排名：GBK 编码 CSV，一个文件包含该品种全部合约的前 20 名会员。
+   地址形如 http://www.cffex.com.cn/sj/ccpm/202612/28/IF_1.csv
+   列：交易日,合约,排名, 成交量会员,成交量,增减, 持买单会员,持买单量,增减, 持卖单会员,持卖单量,增减 */
+const CFFEX_BASE = 'http://www.cffex.com.cn/sj/ccpm';
+const FUTURES_PRODUCTS = [
+  { code: 'IH', name: '上证50' },
+  { code: 'IF', name: '沪深300' },
+  { code: 'IC', name: '中证500' },
+  { code: 'IM', name: '中证1000' }
+];
+/** “中信期货”四个字的 GBK 字节，用来在不解码整行的情况下认出该席位 */
+const CITIC_PREFIX = [0xd6, 0xd0, 0xd0, 0xc5, 0xc6, 0xda, 0xbb, 0xf5];
+// 每次请求最多回溯 5 个工作日：4 个品种 × 5 天 × 2 次重试 = 40 个子请求，不超过 Workers 的 50 上限
+const FUTURES_LOOKBACK_DAYS = 5;
+/** 隔离实例内的短期缓存，避免每次打开页面都把中金所拉一遍 */
+const FUTURES_MEMO_TTL_MS = 10 * 60 * 1000;
+const futuresMemo = new Map();
+const FUTURES_TIMEOUT_MS = 9000;
+
+function tokenText(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 1) out += String.fromCharCode(bytes[i]);
+  return out;
+}
+
+function splitCffexCsv(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const rows = [];
+  let start = 0;
+
+  for (let i = 0; i <= bytes.length; i += 1) {
+    if (i !== bytes.length && bytes[i] !== 0x0a) continue;
+
+    let end = i;
+    while (end > start && (bytes[end - 1] === 0x0d || bytes[end - 1] === 0x20)) end -= 1;
+
+    if (end > start) {
+      const tokens = [];
+      let tokenStart = start;
+      for (let j = start; j <= end; j += 1) {
+        if (j === end || bytes[j] === 0x2c) {
+          tokens.push(bytes.subarray(tokenStart, j));
+          tokenStart = j + 1;
+        }
+      }
+      rows.push(tokens);
+    }
+    start = i + 1;
+  }
+
+  return rows;
+}
+
+function isCitic(bytes) {
+  if (bytes.length < CITIC_PREFIX.length) return false;
+  for (let i = 0; i < CITIC_PREFIX.length; i += 1) {
+    if (bytes[i] !== CITIC_PREFIX[i]) return false;
+  }
+  return true;
+}
+
+const toInt = (bytes) => {
+  const value = Number.parseInt(tokenText(bytes), 10);
+  return Number.isFinite(value) ? value : 0;
+};
+
+/** 汇总一个品种：中信席位与全部会员的净多单、以及当天净多单变化 */
+function summarizeProduct(buffer) {
+  const acc = {
+    citicLong: 0, citicShort: 0, citicLongDelta: 0, citicShortDelta: 0,
+    allLong: 0, allShort: 0, allLongDelta: 0, allShortDelta: 0,
+    date: '', rows: 0
+  };
+
+  for (const tokens of splitCffexCsv(buffer)) {
+    if (tokens.length < 12) continue;
+    const day = tokenText(tokens[0]);
+    if (!/^\d{8}$/.test(day)) continue;
+
+    const longMember = tokens[6];
+    const longQty = toInt(tokens[7]);
+    const longDelta = toInt(tokens[8]);
+    const shortMember = tokens[9];
+    const shortQty = toInt(tokens[10]);
+    const shortDelta = toInt(tokens[11]);
+
+    acc.date = day;
+    acc.rows += 1;
+    acc.allLong += longQty;
+    acc.allShort += shortQty;
+    acc.allLongDelta += longDelta;
+    acc.allShortDelta += shortDelta;
+
+    if (isCitic(longMember)) { acc.citicLong += longQty; acc.citicLongDelta += longDelta; }
+    if (isCitic(shortMember)) { acc.citicShort += shortQty; acc.citicShortDelta += shortDelta; }
+  }
+
+  if (!acc.rows) return null;
+
+  return {
+    citic: {
+      net: acc.citicLong - acc.citicShort,
+      delta: acc.citicLongDelta - acc.citicShortDelta,
+      long: acc.citicLong,
+      short: acc.citicShort
+    },
+    all: {
+      net: acc.allLong - acc.allShort,
+      delta: acc.allLongDelta - acc.allShortDelta
+    },
+    date: `${acc.date.slice(0, 4)}-${acc.date.slice(4, 6)}-${acc.date.slice(6, 8)}`
+  };
+}
+
+async function fetchCffexProduct(date, code) {
+  const compact = date.replace(/-/g, '');
+  const url = `${CFFEX_BASE}/${compact.slice(0, 6)}/${compact.slice(6, 8)}/${code}_1.csv`;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const res = await fetch(url, {
+        headers: { Referer: 'http://www.cffex.com.cn/' },
+        signal: AbortSignal.timeout(FUTURES_TIMEOUT_MS)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buffer = await res.arrayBuffer();
+      if (buffer.byteLength < 40) throw new Error('返回内容过短');
+      return summarizeProduct(buffer);
+    } catch (error) {
+      if (attempt === 2) {
+        console.warn(`[futures] ${code} ${date} 失败：${error?.message || error}`);
+        return null;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  }
+  return null;
+}
+
+async function loadFuturesSnapshot(date) {
+  const hit = futuresMemo.get(date);
+  if (hit && Date.now() - hit.at < FUTURES_MEMO_TTL_MS) return hit.value;
+
+  const summaries = await Promise.all(
+    FUTURES_PRODUCTS.map((product) => fetchCffexProduct(date, product.code))
+  );
+
+  const products = [];
+  let citicDelta = 0;
+  let allDelta = 0;
+
+  summaries.forEach((summary, index) => {
+    if (!summary) return;
+    const meta = FUTURES_PRODUCTS[index];
+    products.push({ code: meta.code, name: meta.name, ...summary });
+    citicDelta += summary.citic.delta;
+    allDelta += summary.all.delta;
+  });
+
+  // 一个品种都没拿到就不算有效快照
+  if (products.length < 2) return null;
+
+  const snapshot = { date, products, total: { citicDelta, allDelta }, updatedAt: new Date().toISOString() };
+  futuresMemo.set(date, { at: Date.now(), value: snapshot });
+  return snapshot;
+}
+
+async function handleFutures(request, env, headers) {
+  const today = todayChina();
+
+  for (let offset = 0; offset < FUTURES_LOOKBACK_DAYS; offset += 1) {
+    const date = daysAgoChina(offset);
+    if (date > today) break;
+
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
+
+    const snapshot = await loadFuturesSnapshot(date);
+    if (snapshot) {
+      return json(
+        { ok: true, ...snapshot, missingProducts: FUTURES_PRODUCTS.length - snapshot.products.length },
+        200,
+        headers
+      );
+    }
+  }
+
+  return json({ ok: false, error: '中金所持仓数据暂不可用，请稍后重试' }, 502, headers);
+}
+
 /* ------------------------------- 首屏汇总 -------------------------------- */
 
 /**
@@ -706,6 +898,7 @@ const ROUTES = {
   '/api/health': { GET: handleHealth },
   '/api/summary': { GET: handleSummary },
   '/api/data': { GET: handleData },
+  '/api/futures': { GET: handleFutures },
   '/api/sync': { POST: handleSync },
   '/api/admin/backfill': { POST: handleBackfill },
   '/api/admin/status': { GET: handleStatus }

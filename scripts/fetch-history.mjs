@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const START = process.argv[2] || '2024-01-01';
-const OUT = path.resolve('data/margin_history.sql');
+const OUT = path.resolve(process.argv[3] || 'data/margin_history.sql');
 const API = 'https://datacenter-web.eastmoney.com/api/data/v1/get';
 const PAGE_SIZE = 500;
 const MAX_PAGES = 80;

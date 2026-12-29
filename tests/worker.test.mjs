@@ -2,6 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import worker from '../src/index.js';
 
 let pass = 0;
+// 期望值里的“当天”必须跟随运行日期，否则跨天运行会误报
+const TODAY_CN = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 const fails = [];
 function check(name, cond, extra = '') {
   if (cond) { pass++; console.log('  ok   ' + name); }
@@ -74,7 +76,7 @@ console.log('\n[health]');
   check('200', r.status === 200);
   check('count=14', b.count === 14, JSON.stringify(b.count));
   check('latestDate', b.latestDate === '2026-12-29', b.latestDate);
-  check('targetEndDate 为当天', b.targetEndDate === '2026-12-29', b.targetEndDate);
+  check('targetEndDate 为当天', b.targetEndDate === TODAY_CN, b.targetEndDate);
 }
 
 console.log('\n[summary 首屏汇总]');
@@ -82,7 +84,7 @@ console.log('\n[summary 首屏汇总]');
   const r = await call('/api/summary');
   const b = await r.json();
   check('200', r.status === 200);
-  check('今日日期', b.today === '2026-12-29', b.today);
+  check('今日日期', b.today === TODAY_CN, b.today);
   check('最新日期', b.latest.date === '2026-12-29', b.latest && b.latest.date);
   check('上一交易日', b.day.fromDate === '2026-12-28', b.day && b.day.fromDate);
   check('较昨日 +1 亿', b.day.total.abs === 1 && b.day.total.pct === 0.77, JSON.stringify(b.day.total));
@@ -167,6 +169,35 @@ console.log('\n[错误不外泄]');
   const r = await call('/api/health');
   const b = await r.json();
   check('500 通用文案', r.status === 500 && b.error === '服务内部错误，请稍后重试', JSON.stringify(b));
+}
+
+console.log('\n[股指期货持仓]');
+{
+  const citic = Buffer.from([0xd6, 0xd0, 0xd0, 0xc5, 0xc6, 0xda, 0xbb, 0xf5]).toString('latin1') + 'T';
+  const line = (longM, lq, ld, shortM, sq, sd) =>
+    ['20261228', 'IF2701', '1', 'M', '900', '0', longM, lq, ld, shortM, sq, sd].join(',');
+  const csv = [
+    line(citic, 1000, 50, citic, 800, 10),
+    line('OTHER', 300, 5, 'OTHER', 200, -3)
+  ].join('\r\n');
+  const body = Buffer.from(csv, 'latin1');
+
+  const prev = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/202612/28/')) return new Response(body, { status: 200 });
+    return new Response('not found', { status: 404 });
+  };
+
+  const r = await worker.fetch(new Request('https://x.dev/api/futures'), {}, {});
+  const b = await r.json();
+  globalThis.fetch = prev;
+
+  check('接口 200', r.status === 200, String(r.status));
+  check('回退到 2026-12-28', b.date === '2026-12-28', String(b.date));
+  check('中信净多单变化 = 多单增 − 空单增', b.products[0].citic.delta === 40, String(b.products[0].citic.delta));
+  check('中信净持仓 = 多 − 空', b.products[0].citic.net === 200, String(b.products[0].citic.net));
+  check('全市场净多单变化', b.products[0].all.delta === 48, String(b.products[0].all.delta));
+  check('合计等于四品种之和', b.total.citicDelta === b.products.reduce((a, x) => a + x.citic.delta, 0), String(b.total.citicDelta));
 }
 
 console.log(`\n结果：${pass} 通过，${fails.length} 失败`);

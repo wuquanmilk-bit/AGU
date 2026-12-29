@@ -9,7 +9,9 @@ Cloudflare Workers + D1 + 静态资源（public/）。前端看板 + 后端采�
 ├── src/
 │   └── index.js            # Worker 主代码：/api/* 接口 + 定时采集
 ├── public/
-│   └── index.html          # 前端看板（静态资源，由 ASSETS 绑定直出）
+│   ├── index.html          # 前端看板（静态资源，由 ASSETS 绑定直出）
+│   └── assets/
+│       └── echarts.min.js  # 图表库本地化，不再依赖 CDN
 ├── tests/
 │   └── worker.test.mjs     # 本地回归测试，不进部署包
 ├── migrations/             # D1 建表脚本（你自己的，按需保留）
@@ -35,10 +37,11 @@ Cloudflare Workers + D1 + 静态资源（public/）。前端看板 + 后端采�
 
 | 文件 | 行数 | 大小 | SHA256（前 16 位） |
 |---|---|---|---|
-| `src/index.js` | 779 | 21 KB | `08f8c4920a30fb3e` |
-| `public/index.html` | 681 | 27 KB | `045bbce6e4b5990b` |
-| `wrangler.toml` | 40 | 1.0 KB | `d1ce071ecbca7dce` |
-| `package.json` | 22 | 0.6 KB | `a92ddcb594245f0a` |
+| `src/index.js` | 779 | 22 KB | `08f8c4920a30fb3e` |
+| `public/index.html` | 711 | 25 KB | `f3f889588bc2c2c6` |
+| `public/assets/echarts.min.js` | 45 | 1.0 MB | `e84270bd0cd5bdf6` |
+| `wrangler.toml` | 50 | 2.1 KB | `2dc37b12ba8f44bc` |
+| `package.json` | 21 | 0.6 KB | `f3a6004c42690c10` |
 | `tests/worker.test.mjs` | 173 | 7.5 KB | `b9e0242947472cb7` |
 
 Windows PowerShell 核对方式：
@@ -66,27 +69,25 @@ curl -X POST "https://你的域名/api/admin/backfill" -H "Authorization: Bearer
 
 之后交给 `[triggers].crons`：每个交易日北京时间 08:30 / 18:30 / 20:30 / 22:30 各抓一次。
 
-## 灌入 2024-01-02 至今的历史数据（解决「只有 14 天」）
+## 灌入历史数据（2014-01-02 ~ 最新，共 3158 个交易日）
 
-`data/margin_history.sql` 已经生成好：**724 个交易日，2024-01-02 ~ 2026-12-28**，来源东方财富 `RPTA_RZRQ_LSHJ`，金额单位是元。
+`data/margin_history_2014.sql`：**3158 个交易日，2014-01-02 ~ 2026-12-28**，来源东方财富 `RPTA_RZRQ_LSHJ`，金额单位是元。另有 `data/margin_2014_part1~4.sql` 四段拆分版（各约 790 行 / 92 KB），网络不稳时分开传。
 
 ```bash
-npx wrangler d1 execute a-share-margin-db --remote --file=./data/margin_history.sql
+npx wrangler d1 execute a-share-margin-db --remote --file=./data/margin_history_2014.sql
 ```
 
-- 用的是 `INSERT OR REPLACE`，重复执行不报错、不产生重复行（已验证两次执行后仍是 724 条）。
+- `INSERT OR REPLACE`，重复执行不报错、不产生重复行。
 - 列顺序与 Worker 的 UPSERT 一致（含 `source_payload` 占位），不受线上 Worker 版本影响。
-- 导入后刷新看板，五个范围按钮应分别显示 21 / 61 / 125 / 242 / 724 条；`/api/health` 的 `count` 应变成 724。
-- 表格为了速度只渲染最近 600 行，全部范围下点「导出 CSV」能拿到完整 724 条。
+- 导入后 `/api/health` 的 `count` 应为 3158，`latestDate` 与导入前一致。
+- 前端「历史数据」表格**不再跟随范围按钮**，始终显示全部历史（最多渲染最近 1000 行，更多用「导出 CSV」）；范围按钮只切上方图表。
 
-想换成别的起始日（比如从 2010 年开始），重新生成即可：
+想换起始日，重新生成即可：
 
 ```bash
-node scripts/fetch-history.mjs 2010-01-01
-npx wrangler d1 execute a-share-margin-db --remote --file=./data/margin_history.sql
+node scripts/fetch-history.mjs 2010-01-01 data/margin_history_2010.sql
+npx wrangler d1 execute a-share-margin-db --remote --file=./data/margin_history_2010.sql
 ```
-
-之后每天的增量不用管：`[triggers]` 的 cron 会在每个交易日收盘后抓一次，只补当天那一条，历史自然往后长。
 
 ## 部署日志里两个必看的报错
 
@@ -151,10 +152,38 @@ crons = ["30 0,10,12,14 * * 1-5"]
 |---|---|---|
 | GET | `/api/summary` | 最新余额 + 较上一交易日 + 本周变化（看板首屏） |
 | GET | `/api/data` | `?start=&end=&period=daily\|weekly\|monthly\|yearly&limit=` |
+| GET | `/api/futures` | 股指期货持仓（中信 vs 前20会员净多单、当日变化），实时代理中金所 |
 | GET | `/api/health` | 库内条数、最新日期、最近一次同步状态 |
 | POST | `/api/sync` | 手动增量同步（15 分钟节流） |
 | POST | `/api/admin/backfill` | 全量回填（需 `Authorization: Bearer $SYNC_TOKEN`） |
 | GET | `/api/admin/status` | 最近 20 次同步记录（需令牌） |
+
+## 股指期货持仓模块（首页第三块）
+
+不落库、不改表结构，请求 `/api/futures` 时实时代理中金所每日持仓排名，返回后前端渲染成表格；隔离实例内缓存 10 分钟。
+
+- 数据源：`http://www.cffex.com.cn/sj/ccpm/YYYYMM/DD/{IF|IH|IC|IM}_1.csv`。
+  **必须带 `_1` 后缀**，无后缀返回 503；文件是 GBK 编码，一个文件含该品种全部合约的前 20 名会员。
+- 不解码整行：只把「中信期货」四个字的 GBK 字节（`D6 D0 D0 C5 C6 DA BB F5`）当作前缀去匹配席位，数字列按 ASCII 直接读，
+  这样在 Workers 里不需要 GBK 码表（`TextDecoder('gbk')` 在 Workers 不可用）。
+- 口径（与用户截图逐一对上，2026-12-28）：
+  - 净多单变化 = Σ(中信当日多单增减) − Σ(中信当日空单增减) → IH 352 / IF 992 / IC 1040 / IM 559，合计 2943
+  - 全市场净多单变化 = 全部前 20 会员的同样算法 → IH −111 / IF +380 / IC −1031 / IM +2055
+  - 注意：**不能**用「两日净持仓相减」，那会得到 −1835 / −3605 / −4591 / −1467，与截图不符。
+- 回退策略：从今天往前最多找 5 个工作日（跳过周末），4 品种 × 5 天 × 2 次重试 = 40 个子请求，留出 Workers 50 个子请求的余量；
+  一个品种都没拿到就返回 502，前端显示「暂不可用」，不影响两融主看板。
+- 时效：中金所收盘后约 15:30 更新，所以当天数据要到 15:30 之后才有；早上打开看到的是前一交易日收盘持仓。
+
+## 当成 App 用（PWA，已内置）
+
+不用上架商店，手机浏览器打开后「添加到主屏幕」，就是一个全屏图标入口。
+
+- 文件：`public/manifest.json`（standalone、竖屏、主题色）、`public/sw.js`（离线壳）、`public/icon-{180,192,512}.png`。
+- 缓存策略：页面与 `/api/*` 一律**网络优先**（保证你看到的是最新一版），断网时才回退到上一次成功的响应——这时页面上的日期能看出数据是哪天的；ECharts、图标等静态文件缓存优先并在后台刷新。
+- iPhone：Safari 底部「分享」→「添加到主屏幕」；页面顶部会自动出现这条提示。
+- Android：Chrome 会触发 `beforeinstallprompt`，页面出现「添加到桌面」按钮。
+- 更新页面后如果手机上还是旧的壳：把 `sw.js` 里的 `VERSION` 改一下（例如 `agu-v1` → `agu-v2`）再部署，老缓存才会整体作废。
+- `public/_headers` 让 `sw.js` 走 `no-cache`，避免 CDN 缓存住旧的 Service Worker。
 
 ## 测试
 
