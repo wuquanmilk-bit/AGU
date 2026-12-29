@@ -1,257 +1,386 @@
+/**
+ * 两融（融资融券）数据看板 · Cloudflare Worker
+ *
+ * 绑定（wrangler.toml）：
+ *   DB               D1 数据库（表：margin_daily、sync_runs）
+ *   ASSETS           静态资源（前端页面）
+ *   SYNC_TOKEN       管理接口令牌（Authorization: Bearer <token>）
+ *   ALLOWED_ORIGINS  可选，跨域白名单，逗号分隔；不配置时回显请求 Origin
+ *
+ * 路由：
+ *   GET  /api/health            库内数据量与最近一次同步状态
+ *   GET  /api/data              ?start=&end=&period=daily|weekly|monthly|yearly&limit=
+ *   POST /api/sync              手动增量同步（15 分钟节流）
+ *   POST /api/admin/backfill    全量回填（需 SYNC_TOKEN）
+ *   GET  /api/admin/status      同步记录（需 SYNC_TOKEN）
+ */
 
-const EASTMONEY = 'https://datacenter-web.eastmoney.com/api/data/v1/get';
-const START_DATE = '2024-01-01';
-const END_DATE = '2026-12-29';
-const PAGE_SIZE = 5000;
+const EASTMONEY_API = 'https://datacenter-web.eastmoney.com/api/data/v1/get';
+const EASTMONEY_REPORT = 'RPTA_RZRQ_LSHJ';
 
-function json(data, status = 200, extra = {}) {
+// 东财 datacenter 单页上限为 500 条，超过会被截断，必须按实际返回条数判断翻页
+const EASTMONEY_PAGE_SIZE = 500;
+const MAX_PAGES = 40;
+
+const MIN_DATE = '2024-01-01';
+const DAY_MS = 86_400_000;
+
+/** 增量同步回溯窗口（天） */
+const SYNC_WINDOW_DAYS = { manual: 20, cron: 35 };
+/** 手动同步节流窗口（分钟） */
+const SYNC_THROTTLE_MINUTES = 15;
+
+const FETCH_ATTEMPTS = 3;
+const FETCH_TIMEOUT_MS = 20_000;
+const MAX_QUERY_LIMIT = 10_000;
+const INSERT_BATCH_SIZE = 80;
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 带 HTTP 语义的错误：status 决定响应码，message 可直接返回给调用方 */
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+const chinaDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+function todayChina(date = new Date()) {
+  return chinaDateFormatter.format(date);
+}
+
+function daysAgoChina(days) {
+  return todayChina(new Date(Date.now() - days * DAY_MS));
+}
+
+function clampStart(date) {
+  return date < MIN_DATE ? MIN_DATE : date;
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
-      ...extra
+      ...headers
     }
   });
 }
 
-function corsHeaders(origin) {
-  return {
-    'access-control-allow-origin': origin || '*',
+function splitList(value) {
+  return String(value || '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+function corsHeaders(request, env) {
+  const origin = request.headers.get('Origin');
+  const allowList = splitList(env.ALLOWED_ORIGINS);
+
+  let allowOrigin = null;
+  if (allowList.length) {
+    allowOrigin = origin && allowList.includes(origin) ? origin : null;
+  } else {
+    allowOrigin = origin || '*';
+  }
+
+  const headers = {
     'access-control-allow-methods': 'GET,POST,OPTIONS',
     'access-control-allow-headers': 'content-type,authorization',
-    'access-control-max-age': '86400'
+    'access-control-max-age': '86400',
+    // 回显 Origin 时必须声明 Vary，否则 CDN / 浏览器会缓存错跨域头
+    vary: 'Origin'
   };
+
+  if (allowOrigin) headers['access-control-allow-origin'] = allowOrigin;
+  return headers;
 }
 
-function dateOnly(v) {
-  if (!v) return null;
-  const s = String(v);
-  const m = s.match(/\d{4}-\d{2}-\d{2}/);
-  return m ? m[0] : null;
+function intParam(raw, { fallback, min = 1, max = Number.MAX_SAFE_INTEGER }) {
+  const value = Number(raw);
+  if (raw === null || raw === undefined || raw === '' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.min(Math.max(Math.floor(value), min), max);
 }
 
-function num(v) {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
+function dateOnly(value) {
+  if (!value) return null;
+  const match = String(value).match(/\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : null;
 }
 
-function normalize(row) {
-  const date = dateOnly(
-    row.DIM_DATE ??
-    row.TRADE_DATE ??
-    row.DATE ??
-    row.trade_date
-  );
-
-  const financing = num(
-    row.RZYE ??
-    row.FINANCING_BALANCE ??
-    row.rzye
-  );
-
-  let total = num(
-    row.RZRQYE ??
-    row.MARGIN_TOTAL_BALANCE ??
-    row.rzrqye
-  );
-
-  let lending = num(
-    row.RQYE ??
-    row.SHORT_BALANCE ??
-    row.rqye
-  );
-
-  if (lending === null && total !== null && financing !== null) {
-    lending = total - financing;
-  }
-
-  if (total === null && financing !== null && lending !== null) {
-    total = financing + lending;
-  }
-
-  if (
-    !date ||
-    financing === null ||
-    lending === null ||
-    total === null
-  ) {
-    return null;
-  }
-
-  if (financing < 0 || lending < 0 || total < 0) {
-    return null;
-  }
-
-  return {
-    date,
-    financing,
-    lending,
-    total,
-    raw: row
-  };
+function num(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function requireAdmin(request, env) {
+  const expected = env.SYNC_TOKEN;
+  if (!expected) throw new HttpError(503, '未配置 SYNC_TOKEN，管理接口已禁用');
+  const actual = request.headers.get('Authorization') || '';
+  if (!timingSafeEqual(actual, `Bearer ${expected}`)) {
+    throw new HttpError(401, 'Unauthorized');
+  }
+}
+
+/* ---------------------------------- 数据源 --------------------------------- */
 
 function dateFilter(start, end) {
   return `(DIM_DATE>='${start}')(DIM_DATE<='${end}')`;
 }
 
-async function fetchEastmoney(start, end) {
-  const all = [];
-  let page = 1;
-
-  while (page <= 10) {
-    const u = new URL(EASTMONEY);
-
-    const params = {
-      reportName: 'RPTA_RZRQ_LSHJ',
-      columns: 'ALL',
-      source: 'WEB',
-      client: 'WEB',
-      sortColumns: 'DIM_DATE',
-      sortTypes: '1',
-      pageNumber: String(page),
-      pageSize: String(PAGE_SIZE),
-      filter: dateFilter(start, end)
-    };
-
-    for (const [k, v] of Object.entries(params)) {
-      u.searchParams.set(k, v);
-    }
-
-    const resp = await fetch(u, {
-      headers: {
-        'Accept': 'application/json, text/plain, */*',
-        'Referer': 'https://data.eastmoney.com/rzrq/total.html',
-        'User-Agent': 'Mozilla/5.0 (compatible; MarginDashboard/1.0)'
-      },
-      cf: {
-        cacheTtl: 0,
-        cacheEverything: false
-      }
-    });
-
-    if (!resp.ok) {
-      throw new Error(`Eastmoney HTTP ${resp.status}`);
-    }
-
-    const payload = await resp.json();
-
-    if (payload?.success === false) {
-      throw new Error(
-        payload.message || 'Eastmoney API returned success=false'
-      );
-    }
-
-    const result = payload?.result;
-    const rows = result?.data;
-
-    if (!Array.isArray(rows) || rows.length === 0) {
-      break;
-    }
-
-    all.push(...rows);
-
-    const pages = Number(result.pages || 1);
-
-    if (page >= pages || rows.length < PAGE_SIZE) {
-      break;
-    }
-
-    page++;
+async function fetchPage(pageNumber, start, end) {
+  const url = new URL(EASTMONEY_API);
+  const params = {
+    reportName: EASTMONEY_REPORT,
+    columns: 'ALL',
+    source: 'WEB',
+    client: 'WEB',
+    sortColumns: 'DIM_DATE',
+    sortTypes: '1',
+    pageNumber: String(pageNumber),
+    pageSize: String(EASTMONEY_PAGE_SIZE),
+    filter: dateFilter(start, end)
+  };
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value);
   }
 
-  return all;
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= FETCH_ATTEMPTS; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(url, {
+        headers: {
+          accept: 'application/json, text/plain, */*',
+          referer: 'https://data.eastmoney.com/rzrq/total.html',
+          'user-agent': 'Mozilla/5.0 (compatible; MarginDashboard/2.0)'
+        },
+        signal: controller.signal,
+        cf: { cacheTtl: 0, cacheEverything: false }
+      });
+
+      if (response.ok) {
+        const payload = await response.json();
+        if (payload?.success === false) {
+          throw new HttpError(502, payload.message || '东财接口返回 success=false');
+        }
+        return payload;
+      }
+
+      const retryable = response.status === 429 || response.status >= 500;
+      if (!retryable) {
+        throw new HttpError(502, `东财接口返回 HTTP ${response.status}`);
+      }
+      lastError = new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      lastError = error;
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (attempt < FETCH_ATTEMPTS) {
+      await sleep(400 * 2 ** (attempt - 1));
+    }
+  }
+
+  throw new HttpError(
+    502,
+    `东财接口连续 ${FETCH_ATTEMPTS} 次请求失败：${lastError?.message || 'unknown'}`
+  );
 }
 
+async function fetchEastmoney(start, end) {
+  const rows = [];
+
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const payload = await fetchPage(page, start, end);
+    const result = payload?.result;
+    const batch = result?.data;
+
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    rows.push(...batch);
+
+    const pages = Number(result?.pages || 0);
+
+    // 以总页数为准翻页；接口未给页数时退化为「不满一页即结束」
+    if (pages > 0 && page >= pages) break;
+    if (pages === 0 && batch.length < EASTMONEY_PAGE_SIZE) break;
+
+    if (page === MAX_PAGES) {
+      console.warn(`[sync] 达到最大分页 ${MAX_PAGES} 页，可能仍有数据未拉取`);
+    }
+  }
+
+  return rows;
+}
+
+/* -------------------------------- 字段归一化 ------------------------------- */
+
+function normalizeRow(row) {
+  const date = dateOnly(row.DIM_DATE ?? row.TRADE_DATE ?? row.DATE ?? row.trade_date);
+  if (!date || !DATE_RE.test(date)) return null;
+
+  const financing = num(row.RZYE ?? row.FINANCING_BALANCE ?? row.rzye);
+  if (financing === null) return null;
+
+  const lendingSource = num(row.RQYE ?? row.SHORT_BALANCE ?? row.rqye);
+  const totalSource = num(row.RZRQYE ?? row.MARGIN_TOTAL_BALANCE ?? row.rzrqye);
+
+  let lending = lendingSource;
+  let total = totalSource;
+
+  if (lending === null && total !== null) lending = total - financing;
+  if (total === null && lending !== null) total = financing + lending;
+
+  if (lending === null || total === null) return null;
+  if (financing < 0 || lending < 0 || total < 0) return null;
+
+  // 两融余额 = 融资余额 + 融券余额；源数据口径不一致时以两项之和为准并记录
+  if (Math.abs(financing + lending - total) > Math.max(1, total * 0.001)) {
+    console.warn(`[sync] ${date} 两融余额与分项之和不一致，已按分项重算`);
+    total = financing + lending;
+  }
+
+  return {
+    date,
+    financing: Math.round(financing * 100) / 100,
+    lending: Math.round(lending * 100) / 100,
+    total: Math.round(total * 100) / 100,
+    raw: row
+  };
+}
+
+function dedupeByDate(rows) {
+  const byDate = new Map();
+  for (const row of rows) byDate.set(row.date, row);
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/* --------------------------------- 写入数据库 -------------------------------- */
+
+const UPSERT_MARGIN_SQL = `
+  INSERT INTO margin_daily (
+    trade_date,
+    financing_yuan,
+    lending_yuan,
+    total_yuan,
+    source,
+    source_payload,
+    fetched_at
+  )
+  VALUES (?, ?, ?, ?, 'Eastmoney RPTA_RZRQ_LSHJ (market total)', ?, ?)
+  ON CONFLICT(trade_date) DO UPDATE SET
+    financing_yuan = excluded.financing_yuan,
+    lending_yuan = excluded.lending_yuan,
+    total_yuan = excluded.total_yuan,
+    source = excluded.source,
+    source_payload = excluded.source_payload,
+    fetched_at = excluded.fetched_at
+`;
+
 async function writeRows(db, rows) {
-  const now = new Date().toISOString();
+  const fetchedAt = new Date().toISOString();
+  const statement = db.prepare(UPSERT_MARGIN_SQL);
   let written = 0;
 
-  for (let i = 0; i < rows.length; i += 80) {
-    const batch = rows.slice(i, i + 80).map(r =>
-      db.prepare(`
-        INSERT INTO margin_daily (
-          trade_date,
-          financing_yuan,
-          lending_yuan,
-          total_yuan,
-          source,
-          source_payload,
-          fetched_at
-        )
-        VALUES (?, ?, ?, ?, 'Eastmoney RPTA_RZRQ_LSHJ (market total)', ?, ?)
-        ON CONFLICT(trade_date) DO UPDATE SET
-          financing_yuan = excluded.financing_yuan,
-          lending_yuan = excluded.lending_yuan,
-          total_yuan = excluded.total_yuan,
-          source = excluded.source,
-          source_payload = excluded.source_payload,
-          fetched_at = excluded.fetched_at
-      `).bind(
-        r.date,
-        r.financing,
-        r.lending,
-        r.total,
-        JSON.stringify(r.raw),
-        now
+  for (let i = 0; i < rows.length; i += INSERT_BATCH_SIZE) {
+    const batch = rows.slice(i, i + INSERT_BATCH_SIZE).map(row =>
+      statement.bind(
+        row.date,
+        row.financing,
+        row.lending,
+        row.total,
+        JSON.stringify(row.raw),
+        fetchedAt
       )
     );
 
-    const result = await db.batch(batch);
-    written += result.length;
+    const results = await db.batch(batch);
+    // D1 batch 的 meta.changes 才是真正影响的行数，results.length 只是语句条数
+    for (const result of results) {
+      written += Number(result?.meta?.changes || 0);
+    }
   }
 
   return written;
 }
 
-async function runSync(env, start, end, mode = 'incremental') {
-  const started = new Date().toISOString();
+/* --------------------------------- 同步主流程 -------------------------------- */
 
-  const ins = await env.DB.prepare(`
-    INSERT INTO sync_runs (started_at, status, message)
-    VALUES (?, ?, ?)
-  `).bind(started, 'running', mode).run();
+async function finishRun(db, runId, { status, rowsSeen = 0, rowsWritten = 0, message = null }) {
+  await db
+    .prepare(`
+      UPDATE sync_runs
+      SET finished_at = ?, status = ?, rows_seen = ?, rows_written = ?, message = ?
+      WHERE id = ?
+    `)
+    .bind(new Date().toISOString(), status, rowsSeen, rowsWritten, message, runId)
+    .run();
+}
 
-  const runId = ins.meta.last_row_id;
+async function runSync(env, { start, end, mode }) {
+  const startedAt = new Date().toISOString();
+  const inserted = await env.DB
+    .prepare('INSERT INTO sync_runs (started_at, status, message) VALUES (?, ?, ?)')
+    .bind(startedAt, 'running', mode)
+    .run();
+  const runId = inserted.meta.last_row_id;
 
   try {
     const sourceRows = await fetchEastmoney(start, end);
 
-    const normalized = sourceRows
-      .map(normalize)
-      .filter(Boolean)
-      .filter(r => r.date >= START_DATE && r.date <= end)
-      .sort((a, b) => a.date.localeCompare(b.date));
+    const normalized = dedupeByDate(
+      sourceRows
+        .map(normalizeRow)
+        .filter(Boolean)
+        .filter(row => row.date >= MIN_DATE && row.date <= end)
+    );
 
-    if (!normalized.length) {
-      throw new Error(
+    if (normalized.length === 0) {
+      throw new HttpError(
+        502,
         '数据源返回记录，但没有识别到有效的日期、融资余额和两融总余额字段；为避免写入错误数据，本次未入库。'
       );
     }
 
     const written = await writeRows(env.DB, normalized);
-    const finished = new Date().toISOString();
 
-    await env.DB.prepare(`
-      UPDATE sync_runs
-      SET finished_at = ?,
-          status = ?,
-          rows_seen = ?,
-          rows_written = ?,
-          message = ?
-      WHERE id = ?
-    `).bind(
-      finished,
-      'success',
-      sourceRows.length,
-      written,
-      `已处理 ${normalized.length} 条有效记录`,
-      runId
-    ).run();
+    await finishRun(env.DB, runId, {
+      status: 'success',
+      rowsSeen: sourceRows.length,
+      rowsWritten: written,
+      message: `已处理 ${normalized.length} 条有效记录`
+    });
 
-    return {
+    const result = {
       success: true,
       mode,
       rowsSeen: sourceRows.length,
@@ -259,144 +388,118 @@ async function runSync(env, start, end, mode = 'incremental') {
       rowsWritten: written,
       start,
       end,
-      latestDate: normalized.at(-1).date
+      latestDate: normalized[normalized.length - 1].date
     };
 
-  } catch (e) {
-    await env.DB.prepare(`
-      UPDATE sync_runs
-      SET finished_at = ?,
-          status = ?,
-          message = ?
-      WHERE id = ?
-    `).bind(
-      new Date().toISOString(),
-      'failed',
-      String(e.message || e),
-      runId
-    ).run();
-
-    throw e;
-  }
-}
-
-function todayChina() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(new Date());
-}
-
-async function handleApi(request, env, ctx) {
-  const url = new URL(request.url);
-  const origin = request.headers.get('Origin') || '*';
-  const headers = corsHeaders(origin);
-
-  if (request.method === 'OPTIONS') {
-    return new Response(null, {
-      status: 204,
-      headers
+    console.log('[sync] done', JSON.stringify(result));
+    return result;
+  } catch (error) {
+    await finishRun(env.DB, runId, {
+      status: 'failed',
+      message: String(error?.message || error)
+    }).catch(finishError => {
+      console.error('[sync] 回写失败状态时出错', finishError);
     });
+
+    throw error;
   }
+}
 
-  // 数据库健康检查
-  if (url.pathname === '/api/health') {
-    const row = await env.DB.prepare(`
-      SELECT
-        COUNT(*) AS count,
-        MAX(trade_date) AS latest
-      FROM margin_daily
-    `).first();
+/* --------------------------------- API 处理 -------------------------------- */
 
-    return json({
+async function handleHealth(request, env, headers) {
+  const [statResult, runResult] = await env.DB.batch([
+    env.DB.prepare('SELECT COUNT(*) AS count, MAX(trade_date) AS latest FROM margin_daily'),
+    env.DB.prepare(`
+      SELECT id, started_at, finished_at, status, rows_written, message
+      FROM sync_runs
+      ORDER BY id DESC
+      LIMIT 1
+    `)
+  ]);
+
+  const stat = statResult?.results?.[0] || {};
+  const lastRun = runResult?.results?.[0] || null;
+
+  return json(
+    {
       ok: true,
-      count: row?.count || 0,
-      latestDate: row?.latest || null,
-      targetEndDate: END_DATE
-    }, 200, headers);
-  }
+      count: Number(stat.count || 0),
+      latestDate: stat.latest || null,
+      targetEndDate: todayChina(),
+      lastSync: lastRun
+        ? {
+            id: lastRun.id,
+            startedAt: lastRun.started_at,
+            finishedAt: lastRun.finished_at,
+            status: lastRun.status,
+            rowsWritten: lastRun.rows_written,
+            message: lastRun.message
+          }
+        : null
+    },
+    200,
+    headers
+  );
+}
 
-  // 日、周、月、年数据查询
-  if (url.pathname === '/api/data') {
-    const start = url.searchParams.get('start') || START_DATE;
-    const end = url.searchParams.get('end') || todayChina();
-    const period = url.searchParams.get('period') || 'daily';
+const PERIOD_EXPRESSIONS = {
+  daily: 'trade_date',
+  // 每周以周一作为周期标识：%w 中周日为 0，偏移后周一归零
+  weekly: `date(
+    trade_date,
+    '-' || ((CAST(strftime('%w', trade_date) AS INTEGER) + 6) % 7) || ' days'
+  )`,
+  monthly: `strftime('%Y-%m', trade_date)`,
+  yearly: `strftime('%Y', trade_date)`
+};
 
-    const limit = Math.min(
-      Math.max(Number(url.searchParams.get('limit') || 5000), 1),
-      10000
-    );
+const DATA_COLUMNS = `
+  trade_date AS date,
+  financing_yuan / 100000000.0 AS financing,
+  lending_yuan / 100000000.0 AS lending,
+  total_yuan / 100000000.0 AS total,
+  source,
+  fetched_at AS updatedAt
+`;
 
-    // 只允许使用下面四种固定 SQL 表达式
-    const periodExpressions = {
-      daily: 'trade_date',
-
-      // 每周以周一作为周期标识
-      weekly: `date(
-        trade_date,
-        '-' ||
-        ((CAST(strftime('%w', trade_date) AS INTEGER) + 6) % 7) ||
-        ' days'
-      )`,
-
-      monthly: `strftime('%Y-%m', trade_date)`,
-
-      yearly: `strftime('%Y', trade_date)`
-    };
-
-    if (!periodExpressions[period]) {
-      return json({
-        error: '不支持的统计周期，请使用 daily、weekly、monthly 或 yearly'
-      }, 400, headers);
-    }
-
-    let rows;
-
-    if (period === 'daily') {
-      // 日数据直接读取原始记录
-      rows = await env.DB.prepare(`
-        SELECT
-          trade_date AS date,
-          trade_date AS period,
-          financing_yuan / 100000000.0 AS financing,
-          lending_yuan / 100000000.0 AS lending,
-          total_yuan / 100000000.0 AS total,
-          source,
-          fetched_at AS updatedAt
+async function queryDaily(db, start, end, limit) {
+  return db
+    .prepare(`
+      SELECT * FROM (
+        SELECT ${DATA_COLUMNS}
         FROM margin_daily
-        WHERE trade_date >= ?
-          AND trade_date <= ?
-        ORDER BY trade_date ASC
+        WHERE trade_date >= ? AND trade_date <= ?
+        ORDER BY trade_date DESC
         LIMIT ?
-      `).bind(start, end, limit).all();
+      )
+      ORDER BY date ASC
+    `)
+    .bind(start, end, limit)
+    .all();
+}
 
-    } else {
-      // 周、月、年取周期内最后一个交易日的余额
-      const expression = periodExpressions[period];
-
-      rows = await env.DB.prepare(`
-        WITH ranked AS (
-          SELECT
-            trade_date,
-            ${expression} AS period,
-            financing_yuan,
-            lending_yuan,
-            total_yuan,
-            source,
-            fetched_at,
-
-            ROW_NUMBER() OVER (
-              PARTITION BY ${expression}
-              ORDER BY trade_date DESC
-            ) AS rn
-
-          FROM margin_daily
-          WHERE trade_date >= ?
-            AND trade_date <= ?
-        )
-
+async function queryByPeriod(db, period, start, end, limit) {
+  const expression = PERIOD_EXPRESSIONS[period];
+  return db
+    .prepare(`
+      WITH ranked AS (
+        SELECT
+          trade_date,
+          ${expression} AS period,
+          financing_yuan,
+          lending_yuan,
+          total_yuan,
+          source,
+          fetched_at,
+          ROW_NUMBER() OVER (
+            PARTITION BY ${expression}
+            ORDER BY trade_date DESC
+          ) AS rn
+        FROM margin_daily
+        WHERE trade_date >= ? AND trade_date <= ?
+      )
+      SELECT * FROM (
         SELECT
           trade_date AS date,
           period,
@@ -405,153 +508,192 @@ async function handleApi(request, env, ctx) {
           total_yuan / 100000000.0 AS total,
           source,
           fetched_at AS updatedAt
-
         FROM ranked
         WHERE rn = 1
-        ORDER BY date ASC
+        ORDER BY date DESC
         LIMIT ?
-      `).bind(start, end, limit).all();
-    }
+      )
+      ORDER BY date ASC
+    `)
+    .bind(start, end, limit)
+    .all();
+}
 
-    return json({
-      data: rows.results || [],
-      count: rows.results?.length || 0,
+async function handleData(request, env, headers) {
+  const url = new URL(request.url);
+
+  const period = url.searchParams.get('period') || 'daily';
+  if (!PERIOD_EXPRESSIONS[period]) {
+    throw new HttpError(400, '不支持的统计周期，请使用 daily、weekly、monthly 或 yearly');
+  }
+
+  const start = url.searchParams.get('start') || MIN_DATE;
+  const end = url.searchParams.get('end') || todayChina();
+
+  if (!DATE_RE.test(start) || !DATE_RE.test(end)) {
+    throw new HttpError(400, '参数 start / end 需为 YYYY-MM-DD 格式');
+  }
+  if (start > end) {
+    throw new HttpError(400, '参数 start 不能晚于 end');
+  }
+
+  const limit = intParam(url.searchParams.get('limit'), {
+    fallback: 5000,
+    min: 1,
+    max: MAX_QUERY_LIMIT
+  });
+
+  const result =
+    period === 'daily'
+      ? await queryDaily(env.DB, start, end, limit)
+      : await queryByPeriod(env.DB, period, start, end, limit);
+
+  const data = result.results || [];
+
+  return json(
+    {
+      data,
+      count: data.length,
       start,
       end,
-      period
-    }, 200, headers);
-  }
+      period,
+      limit
+    },
+    200,
+    headers
+  );
+}
 
-  // 手动同步最近20天数据
-  if (url.pathname === '/api/sync' && request.method === 'POST') {
-    const last = await env.DB.prepare(`
-      SELECT started_at
+async function handleSync(request, env, headers) {
+  // 用 julianday 比较，避免「ISO8601 带 T/Z」与 datetime() 文本格式直接字符串比较导致的误判
+  const recent = await env.DB
+    .prepare(`
+      SELECT id, started_at
       FROM sync_runs
-      WHERE started_at >= datetime('now', '-15 minutes')
+      WHERE julianday(started_at) >= julianday('now', ?)
       ORDER BY id DESC
       LIMIT 1
-    `).first();
+    `)
+    .bind(`-${SYNC_THROTTLE_MINUTES} minutes`)
+    .first();
 
-    if (last) {
-      return json({
+  if (recent) {
+    const elapsedMs = Date.now() - Date.parse(recent.started_at);
+    const remainMs = SYNC_THROTTLE_MINUTES * 60_000 - (Number.isFinite(elapsedMs) ? elapsedMs : 0);
+    const retryAfter = Math.max(1, Math.ceil(remainMs / 1000));
+
+    return json(
+      {
         success: false,
-        error: '15 分钟内已经执行过同步，请稍后再试。'
-      }, 429, headers);
-    }
-
-    const end = todayChina();
-    const start = new Date(
-      Date.now() - 20 * 86400000
-    ).toISOString().slice(0, 10);
-
-    try {
-      return json(
-        await runSync(
-          env,
-          start < START_DATE ? START_DATE : start,
-          end,
-          'manual'
-        ),
-        200,
-        headers
-      );
-    } catch (e) {
-      return json({
-        success: false,
-        error: e.message
-      }, 502, headers);
-    }
+        error: `${SYNC_THROTTLE_MINUTES} 分钟内已执行过同步（#${recent.id}），请 ${retryAfter} 秒后再试。`
+      },
+      429,
+      { ...headers, 'retry-after': String(retryAfter) }
+    );
   }
 
-  // 管理员历史回填
-  if (url.pathname === '/api/admin/backfill' && request.method === 'POST') {
-    if (
-      !env.SYNC_TOKEN ||
-      request.headers.get('Authorization') !== `Bearer ${env.SYNC_TOKEN}`
-    ) {
-      return json({ error: 'Unauthorized' }, 401, headers);
-    }
+  const report = await runSync(env, {
+    start: clampStart(daysAgoChina(SYNC_WINDOW_DAYS.manual)),
+    end: todayChina(),
+    mode: 'manual'
+  });
 
-    try {
-      return json(
-        await runSync(env, START_DATE, END_DATE, 'full-backfill'),
-        200,
-        headers
-      );
-    } catch (e) {
-      return json({
-        success: false,
-        error: e.message
-      }, 502, headers);
-    }
-  }
-
-  // 管理员查看同步记录
-  if (url.pathname === '/api/admin/status') {
-    if (
-      !env.SYNC_TOKEN ||
-      request.headers.get('Authorization') !== `Bearer ${env.SYNC_TOKEN}`
-    ) {
-      return json({ error: 'Unauthorized' }, 401, headers);
-    }
-
-    const runs = await env.DB.prepare(`
-      SELECT *
-      FROM sync_runs
-      ORDER BY id DESC
-      LIMIT 20
-    `).all();
-
-    return json({
-      runs: runs.results || []
-    }, 200, headers);
-  }
-
-  return null;
+  return json(report, 200, headers);
 }
+
+async function handleBackfill(request, env, headers) {
+  requireAdmin(request, env);
+
+  const report = await runSync(env, {
+    start: MIN_DATE,
+    end: todayChina(),
+    mode: 'full-backfill'
+  });
+
+  return json(report, 200, headers);
+}
+
+async function handleStatus(request, env, headers) {
+  requireAdmin(request, env);
+
+  const runs = await env.DB
+    .prepare('SELECT * FROM sync_runs ORDER BY id DESC LIMIT 20')
+    .all();
+
+  return json({ runs: runs.results || [] }, 200, headers);
+}
+
+const ROUTES = {
+  '/api/health': { GET: handleHealth },
+  '/api/data': { GET: handleData },
+  '/api/sync': { POST: handleSync },
+  '/api/admin/backfill': { POST: handleBackfill },
+  '/api/admin/status': { GET: handleStatus }
+};
+
+/* ---------------------------------- 入口 ---------------------------------- */
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
-    if (url.pathname.startsWith('/api/')) {
-      try {
-        const response = await handleApi(request, env, ctx);
-
-        return response || json({
-          error: 'Not found'
-        }, 404);
-
-      } catch (e) {
-        return json({
-          error: e.message || 'Internal error'
-        }, 500);
+    // 非 API 请求交给静态资源
+    if (!url.pathname.startsWith('/api/')) {
+      if (!env.ASSETS) {
+        return json({ error: 'ASSETS 未绑定，请检查 Cloudflare 静态资源配置' }, 500);
       }
+      return env.ASSETS.fetch(request);
     }
 
-    if (!env.ASSETS) {
-  return json({
-    error: "ASSETS 未绑定，请检查 Cloudflare 静态资源配置"
-  }, 500);
-}
+    const headers = corsHeaders(request, env);
 
-return env.ASSETS.fetch(request);
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers });
+    }
+
+    const route = ROUTES[url.pathname];
+
+    if (!route) {
+      return json({ error: 'Not found' }, 404, headers);
+    }
+
+    const handler = route[request.method];
+
+    if (!handler) {
+      const allow = Object.keys(route).join(', ');
+      return json(
+        { error: `方法不允许，请使用 ${allow}` },
+        405,
+        { ...headers, allow }
+      );
+    }
+
+    try {
+      return await handler(request, env, ctx, headers);
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 500;
+      const message =
+        error instanceof HttpError ? error.message : '服务内部错误，请稍后重试';
+
+      // 详细堆栈只进日志，不回传给前端
+      console.error(`[api] ${url.pathname} ${error?.stack || error}`);
+
+      return json({ error: message }, status, headers);
+    }
   },
 
   async scheduled(controller, env, ctx) {
-    const end = todayChina();
-
-    const start = new Date(
-      Date.now() - 35 * 86400000
-    ).toISOString().slice(0, 10);
+    const task = runSync(env, {
+      start: clampStart(daysAgoChina(SYNC_WINDOW_DAYS.cron)),
+      end: todayChina(),
+      mode: `cron:${controller.cron}`
+    });
 
     ctx.waitUntil(
-      runSync(
-        env,
-        start < START_DATE ? START_DATE : start,
-        end,
-        `cron:${controller.cron}`
-      )
+      task.catch(error => {
+        // runSync 内部已把失败写入 sync_runs，这里只兜住未处理的 Promise 拒绝
+        console.error('[cron] sync failed', error?.stack || error);
+      })
     );
   }
 };
