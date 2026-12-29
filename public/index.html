@@ -1,31 +1,741 @@
+
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="沪深京A股融资融券余额历史数据看板，支持日周月年查询和自动同步。">
 <title>A股沪深京两融余额数据中心</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
 <style>
-:root{--bg:#f4f7fb;--card:#fff;--ink:#172033;--muted:#748096;--line:#e7edf5;--blue:#3478f6;--orange:#f39a38;--green:#19a783;--red:#d9534f}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 system-ui,-apple-system,"Microsoft YaHei",sans-serif}.wrap{max-width:1440px;margin:auto;padding:26px 22px 50px}.head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}.eyebrow{color:var(--blue);font-weight:700;letter-spacing:1px;font-size:12px}.head h1{margin:5px 0 4px;font-size:26px}.sub{color:var(--muted)}.status{background:#eaf3ff;color:#2461bf;padding:8px 12px;border-radius:9px;font-size:12px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0}.card,.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 18px #243a5b08}.card{padding:17px 19px}.card .k{color:var(--muted);font-size:13px}.card .v{font-size:26px;font-weight:750;margin:6px 0 1px;font-variant-numeric:tabular-nums}.card small{color:var(--muted)}.panel{padding:18px 19px;margin-bottom:15px}.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.toolbar label{color:var(--muted);font-size:12px}.toolbar input,.toolbar select,.toolbar button{border:1px solid #dce4ef;background:#fff;border-radius:8px;padding:9px 11px;color:var(--ink);font:inherit}.toolbar button{cursor:pointer;background:#f7faff}.toolbar button:disabled{opacity:.55;cursor:wait}.toolbar button.primary{background:var(--blue);color:#fff;border-color:var(--blue)}.toolbar button.sync{background:#e8f7f2;color:#087b5c;border-color:#bde8d9}.tabs{display:flex;gap:6px}.tabs button.active{background:#eaf1ff;color:#245fc2;border-color:#c9d9ff}.chart{height:470px;width:100%;margin-top:8px}.section-title{font-size:16px;font-weight:700;margin:0 0 13px}.hint{font-size:12px;color:var(--muted);margin-top:9px}.tablewrap{overflow:auto;max-height:530px}table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:10px 12px;border-bottom:1px solid var(--line)}th{position:sticky;top:0;background:#f8faff;color:#66738a;font-weight:600}td:first-child,th:first-child{text-align:left}.empty{text-align:center!important;color:var(--muted);padding:34px}.foot{font-size:12px;color:var(--muted);line-height:1.9}.foot a{color:#2868d8;text-decoration:none}.alert{padding:12px 14px;border-radius:9px;background:#fff8e9;border:1px solid #f5e1b8;color:#805718;margin-top:12px}.hidden{display:none}.tag{display:inline-block;background:#eef3fa;border-radius:5px;padding:2px 6px;margin-right:5px}.syncnote{font-size:12px;color:var(--muted);margin-top:9px}@media(max-width:720px){.wrap{padding:18px 12px}.head h1{font-size:21px}.cards{grid-template-columns:1fr}.chart{height:370px}.card .v{font-size:23px}}
-</style></head>
-<body><div class="wrap">
-<header class="head"><div><div class="eyebrow">CHINA A-SHARE · MARGIN TRADING</div><h1>沪深京 A 股融资融券余额</h1><div class="sub">2024-01-01 起　｜　沪市 + 深市 + 北交所　｜　单位：亿元</div></div><div class="status" id="status">正在连接数据中心…</div></header>
-<div class="cards"><div class="card"><div class="k">最新融资余额</div><div class="v" id="latestRz">—</div><small id="latestDate">等待数据</small></div><div class="card"><div class="k">最新融券余额</div><div class="v" id="latestRq">—</div><small>融券余额</small></div><div class="card"><div class="k">最新两融总余额</div><div class="v" id="latestTotal">—</div><small>融资余额 + 融券余额</small></div></div>
-<section class="panel"><div class="toolbar"><div class="tabs" id="periodTabs"><button data-p="day" class="active">日</button><button data-p="week">周</button><button data-p="month">月</button><button data-p="year">年</button></div><label>开始日期 <input type="date" id="start" value="2024-01-01"></label><label>结束日期 <input type="date" id="end"></label><button class="primary" id="apply">查询区间</button><button id="reset">重置</button><button id="download">导出 CSV</button><button class="sync" id="sync">↻ 立即同步</button></div><div id="chart" class="chart"></div><div class="hint" id="chartHint">日频：每个交易日一条记录。周/月/年视图显示该周期最后一个已披露交易日的余额，不对非交易日插值。</div><div class="syncnote" id="syncInfo">自动同步：工作日北京时间 10:30、12:00、16:30 检查前一交易日数据；若数据源尚未发布，则下次继续检查。</div></section>
-<section class="panel"><div class="toolbar" style="justify-content:space-between"><h2 class="section-title" style="margin:0">历史数据明细</h2><div class="toolbar"><label>快速筛选 <input id="search" placeholder="输入日期，例如 2025-06" style="width:170px"></label><span class="sub" id="count">0 条</span></div></div><div class="tablewrap"><table><thead><tr><th>交易日期</th><th>融资余额（亿元）</th><th>融券余额（亿元）</th><th>两融总余额（亿元）</th></tr></thead><tbody id="tbody"><tr><td colspan="4" class="empty">正在加载数据…</td></tr></tbody></table></div></section>
-<div class="foot">数据口径：融资余额、融券余额、两融总余额均以人民币元存储并换算为亿元（÷100,000,000）。融券余额若数据源未单独提供，则按两融总余额减融资余额计算。数据源为东方财富公开的市场融资融券历史汇总接口，页面按“全部市场”口径读取；请以沪深北交易所正式披露为最终依据。<br><span class="tag">数据源</span><a href="https://data.eastmoney.com/rzrq/total.html" target="_blank" rel="noopener">东方财富市场交易总量</a>　<a href="https://www.sse.com.cn/market/othersdata/margin/sum/" target="_blank" rel="noopener">上交所融资融券汇总</a>　<a href="https://www.szse.cn/disclosure/margin/margin/index.html" target="_blank" rel="noopener">深交所融资融券数据</a>　<a href="https://www.bse.cn/" target="_blank" rel="noopener">北京证券交易所</a><br>说明：自动同步依赖上游公开接口可访问性和数据发布时点；若上游改版或暂未披露，页面会显示最近一次成功数据，不会补造交易日记录。</div>
-<div id="error" class="alert hidden"></div>
+:root{
+  --bg:#f4f7fb;
+  --card:#fff;
+  --ink:#172033;
+  --muted:#748096;
+  --line:#e7edf5;
+  --blue:#3478f6;
+  --orange:#f39a38;
+  --green:#19a783;
+  --red:#d9534f
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font:14px/1.55 system-ui,-apple-system,"Microsoft YaHei",sans-serif
+}
+.wrap{max-width:1440px;margin:auto;padding:26px 22px 50px}
+.head{
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:20px;
+  flex-wrap:wrap
+}
+.eyebrow{
+  color:var(--blue);
+  font-weight:700;
+  letter-spacing:1px;
+  font-size:12px
+}
+.head h1{margin:5px 0 4px;font-size:26px}
+.sub{color:var(--muted)}
+.status{
+  background:#eaf3ff;
+  color:#2461bf;
+  padding:8px 12px;
+  border-radius:9px;
+  font-size:12px
+}
+.cards{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:14px;
+  margin:22px 0
+}
+.card,.panel{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:14px;
+  box-shadow:0 4px 18px #243a5b08
+}
+.card{padding:17px 19px}
+.card .k{color:var(--muted);font-size:13px}
+.card .v{
+  font-size:26px;
+  font-weight:750;
+  margin:6px 0 1px;
+  font-variant-numeric:tabular-nums
+}
+.card small{color:var(--muted)}
+.panel{padding:18px 19px;margin-bottom:15px}
+.toolbar{
+  display:flex;
+  gap:10px;
+  align-items:center;
+  flex-wrap:wrap
+}
+.toolbar label{color:var(--muted);font-size:12px}
+.toolbar input,.toolbar select,.toolbar button{
+  border:1px solid #dce4ef;
+  background:#fff;
+  border-radius:8px;
+  padding:9px 11px;
+  color:var(--ink);
+  font:inherit
+}
+.toolbar button{cursor:pointer;background:#f7faff}
+.toolbar button:disabled{opacity:.55;cursor:wait}
+.toolbar button.primary{
+  background:var(--blue);
+  color:#fff;
+  border-color:var(--blue)
+}
+.toolbar button.sync{
+  background:#e8f7f2;
+  color:#087b5c;
+  border-color:#bde8d9
+}
+.tabs{display:flex;gap:6px}
+.tabs button.active{
+  background:#eaf1ff;
+  color:#245fc2;
+  border-color:#c9d9ff
+}
+.chart{height:470px;width:100%;margin-top:8px}
+.section-title{font-size:16px;font-weight:700;margin:0 0 13px}
+.hint{font-size:12px;color:var(--muted);margin-top:9px}
+.tablewrap{overflow:auto;max-height:530px}
+table{
+  width:100%;
+  border-collapse:collapse;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums
+}
+th,td{
+  text-align:right;
+  padding:10px 12px;
+  border-bottom:1px solid var(--line)
+}
+th{
+  position:sticky;
+  top:0;
+  background:#f8faff;
+  color:#66738a;
+  font-weight:600
+}
+td:first-child,th:first-child{text-align:left}
+.empty{
+  text-align:center!important;
+  color:var(--muted);
+  padding:34px
+}
+.foot{
+  font-size:12px;
+  color:var(--muted);
+  line-height:1.9
+}
+.foot a{color:#2868d8;text-decoration:none}
+.alert{
+  padding:12px 14px;
+  border-radius:9px;
+  background:#fff8e9;
+  border:1px solid #f5e1b8;
+  color:#805718;
+  margin-top:12px
+}
+.hidden{display:none}
+.tag{
+  display:inline-block;
+  background:#eef3fa;
+  border-radius:5px;
+  padding:2px 6px;
+  margin-right:5px
+}
+.syncnote{font-size:12px;color:var(--muted);margin-top:9px}
+@media(max-width:720px){
+  .wrap{padding:18px 12px}
+  .head h1{font-size:21px}
+  .cards{grid-template-columns:1fr}
+  .chart{height:370px}
+  .card .v{font-size:23px}
+}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+<header class="head">
+  <div>
+    <div class="eyebrow">CHINA A-SHARE · MARGIN TRADING</div>
+    <h1>沪深京 A 股融资融券余额</h1>
+    <div class="sub">
+      2024-01-01 起　｜　沪市 + 深市 + 北交所　｜　单位：亿元
+    </div>
+  </div>
+  <div class="status" id="status">正在连接数据中心…</div>
+</header>
+
+<div class="cards">
+  <div class="card">
+    <div class="k">最新融资余额</div>
+    <div class="v" id="latestRz">—</div>
+    <small id="latestDate">等待数据</small>
+  </div>
+
+  <div class="card">
+    <div class="k">最新融券余额</div>
+    <div class="v" id="latestRq">—</div>
+    <small>融券余额</small>
+  </div>
+
+  <div class="card">
+    <div class="k">最新两融总余额</div>
+    <div class="v" id="latestTotal">—</div>
+    <small>融资余额 + 融券余额</small>
+  </div>
 </div>
+
+<section class="panel">
+  <div class="toolbar">
+
+    <div class="tabs" id="periodTabs">
+      <button data-p="daily" class="active">日</button>
+      <button data-p="weekly">周</button>
+      <button data-p="monthly">月</button>
+      <button data-p="yearly">年</button>
+    </div>
+
+    <label>
+      开始日期
+      <input type="date" id="start" value="2024-01-01">
+    </label>
+
+    <label>
+      结束日期
+      <input type="date" id="end">
+    </label>
+
+    <button class="primary" id="apply">查询区间</button>
+    <button id="reset">重置</button>
+    <button id="download">导出 CSV</button>
+    <button class="sync" id="sync">↻ 立即同步</button>
+
+  </div>
+
+  <div id="chart" class="chart"></div>
+
+  <div class="hint" id="chartHint">
+    日频：每个交易日一条记录。周/月/年视图显示该周期最后一个已披露交易日的余额，不对非交易日插值。
+  </div>
+
+  <div class="syncnote" id="syncInfo">
+    自动同步：工作日北京时间 10:30、12:00、16:30 检查前一交易日数据；若数据源尚未发布，则下次继续检查。
+  </div>
+</section>
+
+<section class="panel">
+  <div class="toolbar" style="justify-content:space-between">
+    <h2 class="section-title" style="margin:0">历史数据明细</h2>
+
+    <div class="toolbar">
+      <label>
+        快速筛选
+        <input
+          id="search"
+          placeholder="输入日期，例如 2025-06"
+          style="width:170px"
+        >
+      </label>
+      <span class="sub" id="count">0 条</span>
+    </div>
+  </div>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>交易日期</th>
+          <th>融资余额（亿元）</th>
+          <th>融券余额（亿元）</th>
+          <th>两融总余额（亿元）</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr>
+          <td colspan="4" class="empty">正在加载数据…</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="foot">
+  数据口径：融资余额、融券余额、两融总余额均以人民币元存储并换算为亿元（÷100,000,000）。
+  融券余额若数据源未单独提供，则按两融总余额减融资余额计算。
+  数据源为东方财富公开的市场融资融券历史汇总接口；
+  页面按“全部市场”口径读取；请以沪深北交易所正式披露为最终依据。
+  <br>
+
+  <span class="tag">数据源</span>
+  <a href="https://data.eastmoney.com/rzrq/total.html" target="_blank" rel="noopener">东方财富市场交易总量</a>
+ 　
+  <a href="https://www.sse.com.cn/market/othersdata/margin/sum/" target="_blank" rel="noopener">上交所融资融券汇总</a>
+ 　
+  <a href="https://www.szse.cn/disclosure/margin/margin/index.html" target="_blank" rel="noopener">深交所融资融券数据</a>
+ 　
+  <a href="https://www.bse.cn/" target="_blank" rel="noopener">北京证券交易所</a>
+
+  <br>
+  说明：自动同步依赖上游公开接口可访问性和数据发布时点；
+  若上游改版或暂未披露，页面会显示最近一次成功数据，不会补造交易日记录。
+</div>
+
+<div id="error" class="alert hidden"></div>
+
+</div>
+
 <script>
-const $=id=>document.getElementById(id);let raw=[],filtered=[],period='day',chart=null;const fmt=n=>Number(n).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
-const today=new Date().toLocaleDateString('en-CA');$('end').value=today;
-async function api(path,opts={}){const r=await fetch(path,opts);const j=await r.json().catch(()=>({error:'服务器返回非 JSON 内容'}));if(!r.ok)throw new Error(j.error||`HTTP ${r.status}`);return j;}
-async function load(){ $('status').textContent='正在读取数据库…';$('error').classList.add('hidden');const j=await api(`/api/data?start=2024-01-01&end=${encodeURIComponent(today)}&limit=10000`);raw=(j.data||[]).map(x=>({date:x.date,rz:Number(x.financing),rq:Number(x.lending),total:Number(x.total),source:x.source,updatedAt:x.updatedAt})).filter(x=>x.date&&[x.rz,x.rq,x.total].every(Number.isFinite));$('status').textContent=`数据库 ${raw.length} 个交易日`;if(raw.length){const last=raw.at(-1);$('syncInfo').textContent=`最近数据日期：${last.date}；最近入库时间：${last.updatedAt?new Date(last.updatedAt).toLocaleString('zh-CN'):'未知'}。自动同步按北京时间运行。`;}render();}
-function aggregate(rows,p){if(p==='day')return rows;const m=new Map();for(const r of rows){let k=r.date;if(p==='week'){const d=new Date(r.date+'T00:00:00Z');const day=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-day);k=d.toISOString().slice(0,10)}else if(p==='month')k=r.date.slice(0,7);else if(p==='year')k=r.date.slice(0,4);m.set(k,r)}return [...m.values()]}
-function render(){const s=$('start').value,e=$('end').value;filtered=raw.filter(x=>x.date>=s&&x.date<=e);const view=aggregate(filtered,period);if(!filtered.length){$('latestRz').textContent=$('latestRq').textContent=$('latestTotal').textContent='—';$('latestDate').textContent='暂无区间数据'}else{const x=filtered.at(-1);$('latestRz').textContent=fmt(x.rz)+' 亿';$('latestRq').textContent=fmt(x.rq)+' 亿';$('latestTotal').textContent=fmt(x.total)+' 亿';$('latestDate').textContent='截至 '+x.date;}
-if(!chart)chart=echarts.init($('chart'));chart.setOption({animation:false,tooltip:{trigger:'axis',axisPointer:{type:'cross'},backgroundColor:'#172033',borderWidth:0,textStyle:{color:'#fff'},formatter:ps=>{if(!ps.length)return '';const r=view[ps[0].dataIndex];return `<b>${r.date}</b><br/>融资余额：${fmt(r.rz)} 亿元<br/>融券余额：${fmt(r.rq)} 亿元<br/>两融总余额：${fmt(r.total)} 亿元`}},legend:{top:4,data:['融资余额','融券余额','两融总余额']},grid:{left:76,right:28,top:48,bottom:48},xAxis:{type:'category',boundaryGap:false,data:view.map(x=>x.date),axisLabel:{hideOverlap:true,color:'#748096'}},yAxis:{type:'value',name:'亿元',scale:true,axisLabel:{color:'#748096',formatter:v=>v.toLocaleString()}},dataZoom:[{type:'inside',start:0,end:100},{type:'slider',height:18,bottom:8}],series:[{name:'融资余额',type:'line',showSymbol:false,lineStyle:{width:2.2,color:'#3478f6'},itemStyle:{color:'#3478f6'},data:view.map(x=>+x.rz.toFixed(4))},{name:'融券余额',type:'line',showSymbol:false,lineStyle:{width:2,color:'#f39a38'},itemStyle:{color:'#f39a38'},data:view.map(x=>+x.rq.toFixed(4))},{name:'两融总余额',type:'line',showSymbol:false,lineStyle:{width:2.8,color:'#19a783'},itemStyle:{color:'#19a783'},data:view.map(x=>+x.total.toFixed(4))}]},true);
-const q=$('search').value.trim();const list=filtered.filter(x=>!q||x.date.includes(q)).slice().reverse();$('count').textContent=`${list.length} / ${filtered.length} 条`;$('tbody').innerHTML=list.length?list.map(x=>`<tr><td>${x.date}</td><td>${fmt(x.rz)}</td><td>${fmt(x.rq)}</td><td><b>${fmt(x.total)}</b></td></tr>`).join(''):'<tr><td colspan="4" class="empty">没有符合条件的数据</td></tr>';}
-$('periodTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;period=b.dataset.p;document.querySelectorAll('#periodTabs button').forEach(x=>x.classList.toggle('active',x===b));render()});$('apply').onclick=render;$('reset').onclick=()=>{$('start').value='2024-01-01';$('end').value=today;$('search').value='';period='day';document.querySelectorAll('#periodTabs button').forEach(x=>x.classList.toggle('active',x.dataset.p==='day'));render()};$('search').oninput=render;window.addEventListener('resize',()=>chart&&chart.resize());$('download').onclick=()=>{const lines=[['交易日期','融资余额(亿元)','融券余额(亿元)','两融总余额(亿元)'],...filtered.map(x=>[x.date,x.rz.toFixed(2),x.rq.toFixed(2),x.total.toFixed(2)])];const csv='\ufeff'+lines.map(a=>a.join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='沪深京两融余额.csv';a.click();URL.revokeObjectURL(a.href)};
-$('sync').onclick=async()=>{const b=$('sync');b.disabled=true;b.textContent='同步中…';$('error').classList.add('hidden');try{const j=await api('/api/sync',{method:'POST'});$('status').textContent=`同步完成：${j.validRows} 条`;await load();$('syncInfo').textContent=`手动同步成功：${j.latestDate||'暂无新日期'}；本次识别 ${j.validRows} 条有效数据。`;}catch(e){$('error').textContent='同步失败：'+e.message;$('error').classList.remove('hidden')}finally{b.disabled=false;b.textContent='↻ 立即同步'}};
-load().catch(e=>{$('status').textContent='数据库连接失败';$('tbody').innerHTML='<tr><td colspan="4" class="empty">尚未完成部署或数据库尚未初始化。</td></tr>';$('error').textContent='读取失败：'+e.message;$('error').classList.remove('hidden')});
-</script></body></html>
+const $ = id => document.getElementById(id);
+
+let raw = [];
+let filtered = [];
+let period = 'daily';
+let chart = null;
+let loading = false;
+
+const fmt = n => Number(n).toLocaleString('zh-CN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+});
+
+// 使用北京时间，而不是访问者电脑所在时区
+const today = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+}).format(new Date());
+
+$('end').value = today;
+
+const periodNames = {
+  daily: '日频',
+  weekly: '周频',
+  monthly: '月频',
+  yearly: '年频'
+};
+
+const periodHints = {
+  daily: '日频：每个交易日一条记录。',
+  weekly: '周频：每周取最后一个已披露交易日的余额。',
+  monthly: '月频：每月取最后一个已披露交易日的余额。',
+  yearly: '年频：每年取最后一个已披露交易日的余额。'
+};
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+
+  const j = await r.json().catch(() => ({
+    error: '服务器返回非 JSON 内容'
+  }));
+
+  if (!r.ok) {
+    throw new Error(j.error || `HTTP ${r.status}`);
+  }
+
+  return j;
+}
+
+function showError(message) {
+  $('error').textContent = message;
+  $('error').classList.remove('hidden');
+}
+
+function hideError() {
+  $('error').classList.add('hidden');
+}
+
+// 从后台读取当前统计周期的数据
+async function load() {
+  if (loading) return;
+
+  loading = true;
+  $('status').textContent = '正在读取数据库…';
+  hideError();
+
+  try {
+    const start = $('start').value || '2024-01-01';
+    const end = $('end').value || today;
+
+    if (start > end) {
+      throw new Error('开始日期不能晚于结束日期。');
+    }
+
+    const params = new URLSearchParams({
+      start,
+      end,
+      period,
+      limit: '10000'
+    });
+
+    const j = await api('/api/data?' + params.toString());
+
+    raw = (j.data || [])
+      .map(x => ({
+        date: x.date,
+        rz: Number(x.financing),
+        rq: Number(x.lending),
+        total: Number(x.total),
+        source: x.source,
+        updatedAt: x.updatedAt
+      }))
+      .filter(x =>
+        x.date &&
+        [x.rz, x.rq, x.total].every(Number.isFinite)
+      );
+
+    $('status').textContent =
+      `${periodNames[period]}：${raw.length} 条记录`;
+
+    if (raw.length) {
+      const last = raw[raw.length - 1];
+
+      $('syncInfo').textContent =
+        `最近数据日期：${last.date}；最近入库时间：` +
+        `${last.updatedAt ? new Date(last.updatedAt).toLocaleString('zh-CN') : '未知'}。` +
+        '自动同步按北京时间运行。';
+    } else {
+      $('syncInfo').textContent = '当前日期区间暂无数据。';
+    }
+
+    render();
+
+  } catch (e) {
+    $('status').textContent = '数据读取失败';
+    showError('读取失败：' + e.message);
+
+    raw = [];
+    render();
+
+  } finally {
+    loading = false;
+  }
+}
+
+// 更新顶部余额卡片
+function updateCards() {
+  if (!raw.length) {
+    $('latestRz').textContent = '—';
+    $('latestRq').textContent = '—';
+    $('latestTotal').textContent = '—';
+    $('latestDate').textContent = '暂无区间数据';
+    return;
+  }
+
+  const last = raw[raw.length - 1];
+
+  $('latestRz').textContent = fmt(last.rz) + ' 亿';
+  $('latestRq').textContent = fmt(last.rq) + ' 亿';
+  $('latestTotal').textContent = fmt(last.total) + ' 亿';
+  $('latestDate').textContent = '截至 ' + last.date;
+}
+
+// 更新图表
+function renderChart() {
+  const view = filtered;
+
+  if (!chart) {
+    chart = echarts.init($('chart'));
+  }
+
+  const dates = view.map(x => x.date);
+
+  chart.setOption({
+    animation: false,
+
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: {
+        type: 'cross'
+      },
+      backgroundColor: '#172033',
+      borderWidth: 0,
+      textStyle: {
+        color: '#fff'
+      },
+
+      formatter: ps => {
+        if (!ps.length) return '';
+
+        const r = view[ps[0].dataIndex];
+
+        if (!r) return '';
+
+        return `
+          <b>${r.date}</b><br/>
+          融资余额：${fmt(r.rz)} 亿元<br/>
+          融券余额：${fmt(r.rq)} 亿元<br/>
+          两融总余额：${fmt(r.total)} 亿元
+        `;
+      }
+    },
+
+    legend: {
+      top: 4,
+      data: [
+        '融资余额',
+        '融券余额',
+        '两融总余额'
+      ]
+    },
+
+    grid: {
+      left: 76,
+      right: 28,
+      top: 48,
+      bottom: 48
+    },
+
+    xAxis: {
+      type: 'category',
+      boundaryGap: false,
+      data: dates,
+      axisLabel: {
+        hideOverlap: true,
+        color: '#748096'
+      }
+    },
+
+    yAxis: {
+      type: 'value',
+      name: '亿元',
+      scale: true,
+      axisLabel: {
+        color: '#748096',
+        formatter: v => v.toLocaleString()
+      }
+    },
+
+    dataZoom: [
+      {
+        type: 'inside',
+        start: 0,
+        end: 100
+      },
+      {
+        type: 'slider',
+        height: 18,
+        bottom: 8
+      }
+    ],
+
+    series: [
+      {
+        name: '融资余额',
+        type: 'line',
+        showSymbol: false,
+        lineStyle: {
+          width: 2.2,
+          color: '#3478f6'
+        },
+        itemStyle: {
+          color: '#3478f6'
+        },
+        data: view.map(x => +x.rz.toFixed(4))
+      },
+
+      {
+        name: '融券余额',
+        type: 'line',
+        showSymbol: false,
+        lineStyle: {
+          width: 2,
+          color: '#f39a38'
+        },
+        itemStyle: {
+          color: '#f39a38'
+        },
+        data: view.map(x => +x.rq.toFixed(4))
+      },
+
+      {
+        name: '两融总余额',
+        type: 'line',
+        showSymbol: false,
+        lineStyle: {
+          width: 2.8,
+          color: '#19a783'
+        },
+        itemStyle: {
+          color: '#19a783'
+        },
+        data: view.map(x => +x.total.toFixed(4))
+      }
+    ]
+  }, true);
+}
+
+// 更新明细表
+function renderTable() {
+  const q = $('search').value.trim();
+
+  const list = filtered
+    .filter(x => !q || x.date.includes(q))
+    .slice()
+    .reverse();
+
+  $('count').textContent =
+    `${list.length} / ${filtered.length} 条`;
+
+  $('tbody').innerHTML = list.length
+    ? list.map(x => `
+      <tr>
+        <td>${x.date}</td>
+        <td>${fmt(x.rz)}</td>
+        <td>${fmt(x.rq)}</td>
+        <td><b>${fmt(x.total)}</b></td>
+      </tr>
+    `).join('')
+    : `
+      <tr>
+        <td colspan="4" class="empty">没有符合条件的数据</td>
+      </tr>
+    `;
+}
+
+// 统一渲染
+function render() {
+  filtered = raw.slice();
+
+  updateCards();
+
+  $('chartHint').textContent =
+    periodHints[period] +
+    ' 数据来自后台 D1 数据库，余额单位为亿元。';
+
+  renderChart();
+  renderTable();
+}
+
+// 切换日、周、月、年
+$('periodTabs').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-p]');
+
+  if (!b || loading || period === b.dataset.p) {
+    return;
+  }
+
+  period = b.dataset.p;
+
+  document
+    .querySelectorAll('#periodTabs button')
+    .forEach(x => {
+      x.classList.toggle('active', x === b);
+    });
+
+  await load();
+});
+
+// 查询日期区间
+$('apply').onclick = load;
+
+// 重置
+$('reset').onclick = async () => {
+  $('start').value = '2024-01-01';
+  $('end').value = today;
+  $('search').value = '';
+
+  period = 'daily';
+
+  document
+    .querySelectorAll('#periodTabs button')
+    .forEach(x => {
+      x.classList.toggle('active', x.dataset.p === 'daily');
+    });
+
+  await load();
+};
+
+// 搜索
+$('search').oninput = renderTable;
+
+// 窗口大小变化时调整图表
+window.addEventListener('resize', () => {
+  if (chart) chart.resize();
+});
+
+// 导出当前周期 CSV
+$('download').onclick = () => {
+  const lines = [
+    [
+      '交易日期',
+      '融资余额(亿元)',
+      '融券余额(亿元)',
+      '两融总余额(亿元)'
+    ],
+    ...filtered.map(x => [
+      x.date,
+      x.rz.toFixed(2),
+      x.rq.toFixed(2),
+      x.total.toFixed(2)
+    ])
+  ];
+
+  const csv = '\ufeff' +
+    lines.map(a => a.join(',')).join('\n');
+
+  const blob = new Blob([csv], {
+    type: 'text/csv;charset=utf-8'
+  });
+
+  const a = document.createElement('a');
+
+  a.href = URL.createObjectURL(blob);
+  a.download = `沪深京两融余额_${period}.csv`;
+
+  a.click();
+
+  URL.revokeObjectURL(a.href);
+};
+
+// 手动同步
+$('sync').onclick = async () => {
+  const b = $('sync');
+
+  b.disabled = true;
+  b.textContent = '同步中…';
+
+  hideError();
+
+  try {
+    const j = await api('/api/sync', {
+      method: 'POST'
+    });
+
+    $('status').textContent =
+      `同步完成：${j.validRows} 条`;
+
+    await load();
+
+    $('syncInfo').textContent =
+      `手动同步成功：${j.latestDate || '暂无新日期'}；` +
+      `本次识别 ${j.validRows} 条有效数据。`;
+
+  } catch (e) {
+    showError('同步失败：' + e.message);
+
+  } finally {
+    b.disabled = false;
+    b.textContent = '↻ 立即同步';
+  }
+};
+
+// 首次加载
+load();
+</script>
+</body>
+</html>
