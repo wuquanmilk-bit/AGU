@@ -358,7 +358,7 @@ tbody tr:hover td{background:#fafcff}
 
     const today = todayCN();
     const days = RANGES[state.range];
-    const displayStart = days ? shiftDate(today, -days) : '2024-01-01';
+    const displayStart = days ? shiftDate(today, -days) : '1990-01-01';
     // 多取 15 天，用来算区间首行的“较前一日”
     const fetchStart = shiftDate(displayStart, -15);
 

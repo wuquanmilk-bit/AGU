@@ -1,8 +1,13 @@
-# 部署名保持 agu，避免改名后生成新的 Worker 和新的 *.workers.dev 地址
-name = "agu"
+# Worker 名字必须和 Cloudflare 上「Workers Builds」连接的那个 Worker 一致。
+# 你的构建日志：CI 期望 agu1，而配置写的是 agu，于是 wrangler 被强制改名部署到 agu1，
+# 老的 agu 一直没变 —— 这就是"部署了还是旧页面"的真正原因。
+# 现在统一到 agu1；域名也要改绑到 agu1（见文件末尾说明）。
+name = "agu1"
 main = "src/index.js"
 compatibility_date = "2026-12-29"
 workers_dev = true
+# 关掉预览 URL，避免每次部署都冒出一堆 *.workers.dev 预览地址
+preview_urls = false
 
 # 静态资源：public/ 下的文件由 ASSETS 绑定直出；
 # /api/* 先交给 Worker，其余请求不再经过 Worker（省一次冷启动）
@@ -27,14 +32,19 @@ enabled = true
 
 [triggers]
 # Cloudflare Cron 用 UTC。两融数据是收盘后当晚（约 19:00 起）披露，
-# 16:30 抓不到当天数据，所以改成 08:30 / 18:30 / 20:30 / 22:30（北京时间）多轮重试。
+# 所以排在 08:30 / 18:30 / 20:30 / 22:30（北京时间）多轮兜底重试。
 # 00:30 / 10:30 / 12:30 / 14:30 UTC = 08:30 / 18:30 / 20:30 / 22:30 CST
-crons = ["30 0 * * 1-5", "30 10 * * 1-5", "30 12 * * 1-5", "30 14 * * 1-5"]
+#
+# 注意：Free 版 Cron Trigger 上限是「每个账户 5 个」，不是每个 Worker 5 个。
+# 之前写 4 条独立表达式直接撞上 code 10072。逗号列表只算「一个」触发器：
+crons = ["30 0,10,12,14 * * 1-5"]
 
 # 管理接口令牌，不要写进这个文件，用命令行注入：
 #   npx wrangler secret put SYNC_TOKEN
 #
-# 确认域名在同一个 Cloudflare 账户后再启用：
+# 自定义域名：只有先把 2.diyixiangxian.dpdns.org 从老 Worker（agu）解绑、
+# 再绑到 agu1，取消下面注释重新 deploy 才有意义，否则会报域名已被占用。
+# 更省事的做法是直接在 Dashboard 里把域名改绑到 agu1。
 # [[routes]]
 # pattern = "2.diyixiangxian.dpdns.org"
 # custom_domain = true

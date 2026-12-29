@@ -10,11 +10,10 @@
     "test": "node --no-warnings tests/worker.test.mjs",
     "db:create": "wrangler d1 create a-share-margin-db",
     "db:migrate:local": "wrangler d1 migrations apply a-share-margin-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply a-share-margin-db --remote",
-    "backfill": "node scripts/backfill.js"
+    "db:migrate:remote": "wrangler d1 migrations apply a-share-margin-db --remote"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "devDependencies": {
     "wrangler": "^4.55.0"
