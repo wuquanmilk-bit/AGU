@@ -38,4 +38,3 @@ crons = ["30 0 * * 1-5", "30 10 * * 1-5", "30 12 * * 1-5", "30 14 * * 1-5"]
 # [[routes]]
 # pattern = "2.diyixiangxian.dpdns.org"
 # custom_domain = true
-#（注：内容由AI生成）
