@@ -1,4 +1,4 @@
-name = "a-share-margin-dashboard"
+name = "agu"
 main = "src/index.js"
 compatibility_date = "2026-12-29"
 workers_dev = true
