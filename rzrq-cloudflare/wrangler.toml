@@ -1,0 +1,25 @@
+name = "a-share-margin-dashboard"
+main = "src/index.js"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "a-share-margin-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Cloudflare Cron uses UTC. These run on weekdays at 10:30, 12:00 and 16:30 Beijing time.
+[triggers]
+crons = ["30 2 * * 1-5", "0 4 * * 1-5", "30 8 * * 1-5"]
+
+# Enable only after confirming that diyixiangxian.dpdns.org is an active zone
+# in the same Cloudflare account. Otherwise deploy to workers.dev first and
+# bind the hostname later in the dashboard.
+# [[routes]]
+# pattern = "2.diyixiangxian.dpdns.org"
+# custom_domain = true
