@@ -9,6 +9,7 @@
  *
  * 路由：
  *   GET  /api/health            库内数据量与最近一次同步状态
+ *   GET  /api/summary           最新余额 + 较上一交易日 / 本周变化（看板首屏）
  *   GET  /api/data              ?start=&end=&period=daily|weekly|monthly|yearly&limit=
  *   POST /api/sync              手动增量同步（15 分钟节流）
  *   POST /api/admin/backfill    全量回填（需 SYNC_TOKEN）
@@ -623,8 +624,87 @@ async function handleStatus(request, env, headers) {
   return json({ runs: runs.results || [] }, 200, headers);
 }
 
+/* ------------------------------- 首屏汇总 -------------------------------- */
+
+/**
+ * 解析日期为 UTC 零点，避免本机时区把“周一”算错
+ */
+function mondayOf(date) {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  const shift = (parsed.getUTCDay() + 6) % 7;
+  parsed.setUTCDate(parsed.getUTCDate() - shift);
+  return parsed.toISOString().slice(0, 10);
+}
+
+function round2(value) {
+  return Math.round(value * 100) / 100;
+}
+
+function change(current, base) {
+  if (!Number.isFinite(current) || !Number.isFinite(base) || base === 0) return null;
+  const abs = round2(current - base);
+  return { abs, pct: round2((abs / base) * 100) };
+}
+
+const SUMMARY_SQL = `
+  SELECT trade_date, financing_yuan, lending_yuan, total_yuan, fetched_at
+  FROM margin_daily
+  ORDER BY trade_date DESC
+  LIMIT 30
+`;
+
+async function handleSummary(request, env, headers) {
+  const { results } = await env.DB.prepare(SUMMARY_SQL).all();
+  const today = todayChina();
+
+  const rows = (results || []).map((row) => ({
+    date: row.trade_date,
+    financing: round2(row.financing_yuan / 1e8),
+    lending: round2(row.lending_yuan / 1e8),
+    total: round2(row.total_yuan / 1e8),
+    updatedAt: row.fetched_at
+  }));
+
+  if (!rows.length) {
+    return json({ ok: true, empty: true, today, latest: null, prev: null, day: null, week: null }, 200, headers);
+  }
+
+  const latest = rows[0];
+  const prev = rows[1] || null;
+
+  // 本周基准 = 上一个自然周最后一个交易日（通常是上周五）
+  const monday = mondayOf(latest.date);
+  const baseline = rows.find((row) => row.date < monday) || null;
+
+  const day = prev
+    ? {
+        fromDate: prev.date,
+        total: change(latest.total, prev.total),
+        financing: change(latest.financing, prev.financing),
+        lending: change(latest.lending, prev.lending)
+      }
+    : null;
+
+  const week = baseline
+    ? {
+        monday,
+        fromDate: baseline.date,
+        total: change(latest.total, baseline.total),
+        financing: change(latest.financing, baseline.financing),
+        lending: change(latest.lending, baseline.lending)
+      }
+    : null;
+
+  return json(
+    { ok: true, empty: false, today, latest, day, week, updatedAt: latest.updatedAt },
+    200,
+    headers
+  );
+}
+
 const ROUTES = {
   '/api/health': { GET: handleHealth },
+  '/api/summary': { GET: handleSummary },
   '/api/data': { GET: handleData },
   '/api/sync': { POST: handleSync },
   '/api/admin/backfill': { POST: handleBackfill },

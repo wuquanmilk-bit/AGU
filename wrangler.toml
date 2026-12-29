@@ -26,8 +26,10 @@ enabled = true
 # ALLOWED_ORIGINS = "https://2.diyixiangxian.dpdns.org"
 
 [triggers]
-# Cloudflare Cron 使用 UTC：02:30 / 04:00 / 08:30 = 北京时间 10:30 / 12:00 / 16:30
-crons = ["30 2 * * 1-5", "0 4 * * 1-5", "30 8 * * 1-5"]
+# Cloudflare Cron 用 UTC。两融数据是收盘后当晚（约 19:00 起）披露，
+# 16:30 抓不到当天数据，所以改成 08:30 / 18:30 / 20:30 / 22:30（北京时间）多轮重试。
+# 00:30 / 10:30 / 12:30 / 14:30 UTC = 08:30 / 18:30 / 20:30 / 22:30 CST
+crons = ["30 0 * * 1-5", "30 10 * * 1-5", "30 12 * * 1-5", "30 14 * * 1-5"]
 
 # 管理接口令牌，不要写进这个文件，用命令行注入：
 #   npx wrangler secret put SYNC_TOKEN

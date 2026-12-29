@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#3478f6">
-<meta name="description" content="沪深京A股融资融券余额历史数据看板，支持日周月年查询、区间对比与自动同步。">
-<title>A股沪深京两融余额数据中心</title>
+<meta name="description" content="沪深京A股两融余额看板：最新余额、较昨日与本周变化、历史走势与明细，每个交易日自动更新。">
+<title>A股两融余额 · 今日看板</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%233478f6'/><path d='M18 66l18-22 14 12 30-30' stroke='white' stroke-width='9' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
 <style>
 :root{
@@ -15,9 +15,9 @@
   --muted:#748096;
   --line:#e7edf5;
   --blue:#3478f6;
-  --orange:#f39a38;
-  --green:#19a783;
-  --red:#d9534f
+  --up:#c9463f;
+  --down:#0f8f6f;
+  --green:#19a783
 }
 *{box-sizing:border-box}
 body{
@@ -27,167 +27,113 @@ body{
   font:14px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
   -webkit-font-smoothing:antialiased
 }
-.wrap{max-width:1440px;margin:auto;padding:26px 22px 50px}
-.head{
-  display:flex;
-  justify-content:space-between;
-  align-items:flex-start;
-  gap:20px;
-  flex-wrap:wrap
+.wrap{max-width:1180px;margin:auto;padding:26px 22px 46px}
+
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
+.eyebrow{color:var(--blue);font-weight:700;letter-spacing:1px;font-size:12px}
+.head h1{margin:6px 0 4px;font-size:25px}
+.sub{color:var(--muted);font-size:13px}
+.head-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{
+  background:#eaf3ff;color:#2461bf;padding:8px 12px;border-radius:9px;font-size:12px;
+  line-height:1.5;max-width:420px
 }
-.eyebrow{
-  color:var(--blue);
-  font-weight:700;
-  letter-spacing:1px;
-  font-size:12px
+.btn{
+  border:1px solid #dce4ef;background:#fff;border-radius:9px;padding:9px 13px;
+  font:inherit;color:var(--ink);cursor:pointer
 }
-.head h1{margin:5px 0 4px;font-size:26px}
-.sub{color:var(--muted)}
-.status{
-  background:#eaf3ff;
-  color:#2461bf;
-  padding:8px 12px;
-  border-radius:9px;
-  font-size:12px;
-  max-width:520px;
-  line-height:1.5
+.btn:hover:not(:disabled){background:#f4f8ff}
+.btn:disabled{opacity:.55;cursor:progress}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.primary:hover:not(:disabled){background:#2a67e0}
+
+.kpis{display:grid;grid-template-columns:1.7fr 1fr 1fr 1fr;gap:13px;margin:20px 0}
+.kpi{
+  background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:16px 18px;box-shadow:0 4px 18px #243a5b08
 }
-.status.alerted{background:#fff4e5;color:#8a5a12}
-.cards{
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:14px;
-  margin:22px 0
+.label{color:var(--muted);font-size:13px}
+.value{
+  font-size:30px;font-weight:750;margin:7px 0 3px;
+  font-variant-numeric:tabular-nums;letter-spacing:-.4px
 }
-.card,.panel{
-  background:var(--card);
-  border:1px solid var(--line);
-  border-radius:14px;
-  box-shadow:0 4px 18px #243a5b08
+.kpi.main .value{font-size:38px}
+.unit{font-size:15px;font-weight:600;color:var(--muted);margin-left:2px}
+.chip{
+  display:inline-block;font-size:13px;font-weight:650;border-radius:7px;
+  padding:3px 8px;margin-top:2px;font-variant-numeric:tabular-nums
 }
-.card{padding:17px 19px}
-.card .k{color:var(--muted);font-size:13px}
-.card .v{
-  font-size:26px;
-  font-weight:750;
-  margin:6px 0 1px;
-  font-variant-numeric:tabular-nums
+.chip.up{color:var(--up);background:#fdecea}
+.chip.down{color:var(--down);background:#e8f6f1}
+.chip.flat{color:var(--muted);background:#f1f4f9}
+.meta{color:var(--muted);font-size:12px;margin-top:8px}
+
+.panel{
+  background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:16px 18px;margin-bottom:14px;box-shadow:0 4px 18px #243a5b08
 }
-.card small{color:var(--muted);display:block}
-.delta{font-size:12px;margin-top:3px;font-variant-numeric:tabular-nums}
-.up{color:#c9463f}
-.down{color:#0f8f6f}
-.panel{padding:18px 19px;margin-bottom:15px}
-.toolbar{
-  display:flex;
-  gap:10px;
-  align-items:center;
-  flex-wrap:wrap
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.panel-head h2{font-size:15px;margin:0}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{
+  border:1px solid #dce4ef;background:#fff;border-radius:8px;padding:7px 11px;
+  font:inherit;font-size:13px;color:var(--ink);cursor:pointer
 }
-.toolbar label{color:var(--muted);font-size:12px;display:inline-flex;align-items:center;gap:6px}
-.toolbar input,.toolbar select,.toolbar button{
-  border:1px solid #dce4ef;
-  background:#fff;
-  border-radius:8px;
-  padding:9px 11px;
-  color:var(--ink);
-  font:inherit
-}
-.toolbar input:focus-visible,.toolbar button:focus-visible{outline:2px solid #9dc0ff;outline-offset:1px}
-.toolbar button{cursor:pointer;background:#f7faff;transition:background .15s ease}
-.toolbar button:hover:not(:disabled){background:#eef4ff}
-.toolbar button:disabled{opacity:.55;cursor:progress}
-.toolbar button.primary{
-  background:var(--blue);
-  color:#fff;
-  border-color:var(--blue)
-}
-.toolbar button.primary:hover:not(:disabled){background:#2a67e0}
-.toolbar button.sync{
-  background:#e8f7f2;
-  color:#087b5c;
-  border-color:#bde8d9
-}
-.tabs{display:flex;gap:6px}
-.tabs button.active{
-  background:#eaf1ff;
-  color:#245fc2;
-  border-color:#c9d9ff;
-  font-weight:600
-}
-.chart{height:470px;width:100%;margin-top:8px}
+.seg button.active{background:#eaf1ff;border-color:#c9d9ff;color:#245fc2;font-weight:650}
+.chart{height:330px;width:100%;margin-top:10px}
 .chart-fallback{
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  height:100%;
-  color:var(--muted);
-  font-size:13px;
-  border:1px dashed var(--line);
-  border-radius:10px
+  display:flex;align-items:center;justify-content:center;height:100%;
+  color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:10px
 }
-.section-title{font-size:16px;font-weight:700;margin:0 0 13px}
-.hint{font-size:12px;color:var(--muted);margin-top:9px}
-.tablewrap{overflow:auto;max-height:530px}
-table{
-  width:100%;
-  border-collapse:collapse;
-  white-space:nowrap;
-  font-variant-numeric:tabular-nums
+
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.toolbar label{color:var(--muted);font-size:12px;display:inline-flex;gap:6px;align-items:center}
+.toolbar input{
+  border:1px solid #dce4ef;background:#fff;border-radius:8px;padding:8px 10px;
+  font:inherit;color:var(--ink);width:190px
 }
-th,td{
-  text-align:right;
-  padding:10px 12px;
-  border-bottom:1px solid var(--line)
+.toolbar input:focus-visible,.btn:focus-visible,.seg button:focus-visible{
+  outline:2px solid #9dc0ff;outline-offset:1px
 }
-th{
-  position:sticky;
-  top:0;
-  background:#f8faff;
-  color:#66738a;
-  font-weight:600;
-  z-index:1
-}
+.count{color:var(--muted);font-size:12px}
+
+.tablewrap{overflow:auto;max-height:520px;margin-top:10px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:#f8faff;color:#66738a;font-weight:600;z-index:1}
 td:first-child,th:first-child{text-align:left}
 tbody tr:hover td{background:#fafcff}
-.empty{
-  text-align:center!important;
-  color:var(--muted);
-  padding:34px
-}
-.row-note{font-size:12px;color:var(--muted);margin-top:8px}
+.up-text{color:var(--up)}
+.down-text{color:var(--down)}
+.empty{text-align:center!important;color:var(--muted);padding:32px}
+.note{font-size:12px;color:var(--muted);margin-top:9px}
+.note.hidden{display:none}
 .scroll-hint{display:none;font-size:12px;color:var(--muted);margin-top:8px}
-.foot{
-  font-size:12px;
-  color:var(--muted);
-  line-height:1.9
-}
+
+.foot{font-size:12px;color:var(--muted);line-height:1.9}
 .foot a{color:#2868d8;text-decoration:none}
 .foot a:hover{text-decoration:underline}
 .alert{
-  padding:12px 14px;
-  border-radius:9px;
-  background:#fff8e9;
-  border:1px solid #f5e1b8;
-  color:#805718;
-  margin-top:12px
+  padding:12px 14px;border-radius:10px;background:#fff8e9;border:1px solid #f5e1b8;
+  color:#805718;margin:14px 0 0;font-size:13px
 }
-.hidden{display:none}
-.tag{
-  display:inline-block;
-  background:#eef3fa;
-  border-radius:5px;
-  padding:2px 6px;
-  margin-right:5px
+.alert.hidden{display:none}
+.alert.info{background:#eef5ff;border-color:#cfe0ff;color:#2a5aa8}
+@media(max-width:1080px){
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .kpi.main{grid-column:span 2}
+  .kpi:last-child{grid-column:span 2}
 }
-.syncnote{font-size:12px;color:var(--muted);margin-top:9px}
-@media(max-width:720px){
+@media(max-width:620px){
   .wrap{padding:18px 12px}
   .head h1{font-size:21px}
-  .cards{grid-template-columns:1fr}
-  .chart{height:370px}
-  .card .v{font-size:23px}
-  .status{max-width:100%}
+  .kpis{grid-template-columns:1fr;gap:11px}
+  .kpi.main,.kpi:last-child{grid-column:span 1}
+  .kpi.main .value{font-size:32px}
+  .chart{height:280px}
+  .pill{max-width:none;flex:1 1 230px}
+  .head-right{width:100%}
+  .toolbar input{width:150px}
   .scroll-hint{display:block}
 }
 </style>
@@ -198,135 +144,104 @@ tbody tr:hover td{background:#fafcff}
 
 <header class="head">
   <div>
-    <div class="eyebrow">CHINA A-SHARE · MARGIN TRADING</div>
-    <h1>沪深京 A 股融资融券余额</h1>
-    <div class="sub">
-      2024-01-01 起　｜　沪市 + 深市 + 北交所　｜　单位：亿元
-    </div>
+    <div class="eyebrow">CHINA A-SHARE · MARGIN BALANCE</div>
+    <h1>沪深京 A 股两融余额</h1>
+    <div class="sub">沪市 + 深市 + 北交所　｜　单位：亿元　｜　每个交易日自动更新</div>
   </div>
-  <div class="status" id="status" role="status" aria-live="polite">正在连接数据中心…</div>
+  <div class="head-right">
+    <div class="pill" id="status" role="status" aria-live="polite">正在读取最新数据…</div>
+    <button type="button" class="btn primary" id="sync">↻ 立即更新</button>
+  </div>
 </header>
 
-<div class="cards">
-  <div class="card">
-    <div class="k">最新融资余额</div>
-    <div class="v" id="latestRz">—</div>
-    <small id="rzDate">等待数据</small>
+<div class="alert hidden" id="banner" role="status"></div>
+
+<section class="kpis" aria-label="核心指标">
+  <div class="kpi main">
+    <div class="label">两融余额（融资 + 融券）</div>
+    <div class="value"><span id="totalValue">—</span><span class="unit">亿</span></div>
+    <div><span class="chip flat" id="dayChip">—</span></div>
+    <div class="meta" id="totalMeta">等待数据</div>
   </div>
 
-  <div class="card">
-    <div class="k">最新融券余额</div>
-    <div class="v" id="latestRq">—</div>
-    <small id="rqDate">融券余额</small>
+  <div class="kpi">
+    <div class="label">本周累计变化</div>
+    <div class="value"><span id="weekValue">—</span><span class="unit">亿</span></div>
+    <div><span class="chip flat" id="weekChip">—</span></div>
+    <div class="meta" id="weekMeta">较上周最后一个交易日</div>
   </div>
 
-  <div class="card">
-    <div class="k">最新两融总余额</div>
-    <div class="v" id="latestTotal">—</div>
-    <small id="totalDelta">融资余额 + 融券余额</small>
-  </div>
-</div>
-
-<section class="panel">
-  <div class="toolbar">
-
-    <div class="tabs" id="periodTabs" role="tablist" aria-label="统计周期">
-      <button type="button" data-p="daily" class="active" aria-pressed="true">日</button>
-      <button type="button" data-p="weekly" aria-pressed="false">周</button>
-      <button type="button" data-p="monthly" aria-pressed="false">月</button>
-      <button type="button" data-p="yearly" aria-pressed="false">年</button>
-    </div>
-
-    <label>
-      开始日期
-      <input type="date" id="start" value="2024-01-01" min="2024-01-01">
-    </label>
-
-    <label>
-      结束日期
-      <input type="date" id="end">
-    </label>
-
-    <button type="button" class="primary" id="apply">查询区间</button>
-    <button type="button" id="reset">重置</button>
-    <button type="button" id="download">导出 CSV</button>
-    <button type="button" class="sync" id="sync">↻ 立即同步</button>
-
+  <div class="kpi">
+    <div class="label">融资余额</div>
+    <div class="value"><span id="rzValue">—</span><span class="unit">亿</span></div>
+    <div><span class="chip flat" id="rzChip">—</span></div>
+    <div class="meta">仅融资买入形成的余额</div>
   </div>
 
-  <div id="chart" class="chart" aria-label="两融余额走势图"></div>
-
-  <div class="hint" id="chartHint">
-    日频：每个交易日一条记录。周/月/年视图显示该周期最后一个已披露交易日的余额，不对非交易日插值。
-  </div>
-
-  <div class="syncnote" id="syncInfo">
-    自动同步：工作日北京时间 10:30、12:00、16:30 检查前一交易日数据；若数据源尚未发布，则下次继续检查。
+  <div class="kpi">
+    <div class="label">融券余额</div>
+    <div class="value"><span id="rqValue">—</span><span class="unit">亿</span></div>
+    <div><span class="chip flat" id="rqChip">—</span></div>
+    <div class="meta">融券卖出尚未归还的市值</div>
   </div>
 </section>
 
 <section class="panel">
-  <div class="toolbar" style="justify-content:space-between">
-    <h2 class="section-title" style="margin:0">历史数据明细</h2>
-
-    <div class="toolbar">
-      <label>
-        快速筛选
-        <input
-          id="search"
-          placeholder="输入日期，例如 2025-06"
-          style="width:170px"
-          autocomplete="off"
-        >
-      </label>
-      <span class="sub" id="count">0 条</span>
+  <div class="panel-head">
+    <h2>余额走势</h2>
+    <div class="seg" id="rangeSeg" role="tablist" aria-label="时间范围">
+      <button type="button" data-r="1m" class="active" aria-pressed="true">近1月</button>
+      <button type="button" data-r="3m" aria-pressed="false">近3月</button>
+      <button type="button" data-r="6m" aria-pressed="false">近半年</button>
+      <button type="button" data-r="1y" aria-pressed="false">近1年</button>
+      <button type="button" data-r="all" aria-pressed="false">全部</button>
     </div>
   </div>
+  <div id="chart" class="chart" aria-label="两融余额走势"></div>
+  <div class="note" id="chartNote">图中是每个交易日的两融余额；下方明细里红色表示较前一日增加，绿色表示减少。</div>
+</section>
 
+<section class="panel">
+  <div class="panel-head">
+    <h2>历史数据</h2>
+    <div class="toolbar">
+      <label>筛选 <input id="search" placeholder="例如 2026-03" autocomplete="off"></label>
+      <span class="count" id="count">0 条</span>
+      <button type="button" class="btn" id="download">导出 CSV</button>
+    </div>
+  </div>
   <div class="tablewrap">
     <table>
       <thead>
         <tr>
-          <th>交易日期</th>
-          <th>融资余额（亿元）</th>
-          <th>融券余额（亿元）</th>
-          <th>两融总余额（亿元）</th>
-          <th>较前值（亿元）</th>
+          <th>日期</th>
+          <th>两融余额</th>
+          <th>较前一日</th>
+          <th>融资余额</th>
+          <th>融券余额</th>
         </tr>
       </thead>
       <tbody id="tbody">
-        <tr>
-          <td colspan="5" class="empty">正在加载数据…</td>
-        </tr>
+        <tr><td colspan="5" class="empty">正在加载…</td></tr>
       </tbody>
     </table>
   </div>
-  <div class="row-note hidden" id="rowNote"></div>
-  <div class="scroll-hint">表格可左右滑动查看全部 5 列</div>
+  <div class="note hidden" id="rowNote"></div>
+  <div class="scroll-hint">表格可左右滑动，查看融资余额和融券余额明细</div>
 </section>
 
 <div class="foot">
-  数据口径：融资余额、融券余额、两融总余额均以人民币元存储并换算为亿元（÷100,000,000）。
-  融券余额若数据源未单独提供，则按两融总余额减融资余额计算；若三者不满足“总余额 = 融资 + 融券”，页面按分项之和重新计算总余额。
-  数据源为东方财富公开的市场融资融券历史汇总接口；
-  页面按“全部市场”口径读取；请以沪深北交易所正式披露为最终依据。
+  数据口径：融资余额、融券余额、两融余额均以人民币元存储并换算为亿元（÷100,000,000）；两融余额 = 融资 + 融券。
+  数据源为东方财富公开的市场融资融券历史汇总接口，按“全部市场”口径读取；最终请以沪深北交易所正式披露为准。
   <br>
-
-  <span class="tag">数据源</span>
-  <a href="https://data.eastmoney.com/rzrq/total.html" target="_blank" rel="noopener">东方财富市场交易总量</a>
- 　
-  <a href="https://www.sse.com.cn/market/othersdata/margin/sum/" target="_blank" rel="noopener">上交所融资融券汇总</a>
- 　
-  <a href="https://www.szse.cn/disclosure/margin/margin/index.html" target="_blank" rel="noopener">深交所融资融券数据</a>
- 　
+  更新节奏：每个交易日北京时间 08:30、18:30、20:30、22:30 各抓取一次。两融数据在收盘后当晚披露，通常 19:00 之后才能拿到当日数据，
+  所以晚上有多轮重试；没有新数据时保持上一份，不会补造交易日记录。
+  <br>
+  <a href="https://data.eastmoney.com/rzrq/total.html" target="_blank" rel="noopener">东方财富市场交易总量</a>　
+  <a href="https://www.sse.com.cn/market/othersdata/margin/sum/" target="_blank" rel="noopener">上交所融资融券汇总</a>　
+  <a href="https://www.szse.cn/disclosure/margin/margin/index.html" target="_blank" rel="noopener">深交所融资融券数据</a>　
   <a href="https://www.bse.cn/" target="_blank" rel="noopener">北京证券交易所</a>
-
-  <br>
-  说明：自动同步依赖上游公开接口可访问性和数据发布时点；
-  若上游改版或暂未披露，页面会显示最近一次成功数据，不会补造交易日记录。
 </div>
-
-<div id="error" class="alert hidden" role="alert"></div>
 
 </div>
 
@@ -335,48 +250,21 @@ tbody tr:hover td{background:#fafcff}
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-
-  const MIN_START = '2024-01-01';
+  const CN_TZ = 'Asia/Shanghai';
   const MAX_ROWS = 10000;
   const REQUEST_TIMEOUT = 20000;
-  const RENDER_ROW_LIMIT = 600;
-  const CN_TZ = 'Asia/Shanghai';
+  const RENDER_LIMIT = 1000;
+  const RANGES = { '1m': 31, '3m': 92, '6m': 183, '1y': 366, all: null };
 
-  const PERIOD_LABEL = {
-    daily: '日频',
-    weekly: '周频',
-    monthly: '月频',
-    yearly: '年频'
-  };
-
-  const PERIOD_HINT = {
-    daily: '日频：每个交易日一条记录。',
-    weekly: '周频：每周取最后一个已披露交易日的余额。',
-    monthly: '月频：每月取最后一个已披露交易日的余额。',
-    yearly: '年频：每年取最后一个已披露交易日的余额。'
-  };
-
-  const state = {
-    period: 'daily',
-    raw: [],
-    view: [],
-    range: { start: MIN_START, end: '' },
-    busy: false
-  };
-
+  const state = { range: '1m', rows: [], summary: null };
   let chart = null;
-  let chartNarrow = null;
   let echartsPromise = null;
-  let requestSeq = 0;
+  let seq = 0;
   let controller = null;
   let timedOut = false;
 
-  // 一律按北京时间取“今天”，不受访问者电脑时区影响
   const todayCN = () => new Intl.DateTimeFormat('en-CA', {
-    timeZone: CN_TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
+    timeZone: CN_TZ, year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date());
 
   const fmt = (value, digits = 2) => (
@@ -385,61 +273,46 @@ tbody tr:hover td{background:#fafcff}
       : '—'
   );
 
-  const deltaText = (value) => {
-    if (!Number.isFinite(value)) return '—';
-    const sign = value > 0 ? '+' : value < 0 ? '-' : '';
-    return sign + fmt(Math.abs(value));
-  };
+  const signText = (value) => (value > 0 ? '+' : value < 0 ? '-' : '') + fmt(Math.abs(value));
 
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[ch]));
 
-  /* ------------------------------- 请求封装 ------------------------------- */
+  const shiftDate = (date, days) => {
+    const d = new Date(date + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+
+  /* -------------------------------- 请求 -------------------------------- */
 
   async function request(path, { method = 'GET', signal } = {}) {
     const response = await fetch(path, { method, signal });
-
     let body = null;
-    try {
-      body = await response.json();
-    } catch {
-      body = null;
-    }
+    try { body = await response.json(); } catch { body = null; }
 
     if (!response.ok) {
       const error = new Error((body && body.error) || ('请求失败（HTTP ' + response.status + '）'));
       error.status = response.status;
-      error.body = body;
       throw error;
     }
-
     if (!body) throw new Error('服务器返回内容不是 JSON');
     return body;
   }
 
-  function showError(message) {
-    $('error').textContent = message;
-    $('error').classList.remove('hidden');
+  function showAlert(message, kind = 'warn') {
+    const el = $('banner');
+    el.textContent = message;
+    el.className = 'alert' + (kind === 'info' ? ' info' : '');
   }
 
-  function hideError() {
-    $('error').classList.add('hidden');
-    $('error').textContent = '';
+  function hideAlert() {
+    $('banner').className = 'alert hidden';
+    $('banner').textContent = '';
   }
 
-  function setStatus(text, alerted = false) {
-    const el = $('status');
-    el.textContent = text;
-    el.title = text;
-    el.classList.toggle('alerted', Boolean(alerted));
-  }
-
-  /* ------------------------------- 图库加载 ------------------------------- */
+  /* ------------------------------ 图表库加载 ------------------------------ */
 
   function ensureEcharts() {
     if (window.echarts) return Promise.resolve(window.echarts);
@@ -453,10 +326,7 @@ tbody tr:hover td{background:#fafcff}
 
     echartsPromise = new Promise((resolve) => {
       const tryLoad = (index) => {
-        if (index >= sources.length) {
-          resolve(null);
-          return;
-        }
+        if (index >= sources.length) { resolve(null); return; }
         const script = document.createElement('script');
         script.src = sources[index];
         script.async = true;
@@ -470,86 +340,67 @@ tbody tr:hover td{background:#fafcff}
     return echartsPromise;
   }
 
-  /* ------------------------------- 数据加载 ------------------------------- */
+  /* ------------------------------ 数据获取 ------------------------------ */
 
-  function toPoint(row) {
-    return {
-      date: row.date,
-      rz: Number(row.financing),
-      rq: Number(row.lending),
-      total: Number(row.total),
-      updatedAt: row.updatedAt
-    };
+  async function loadSummary() {
+    const summary = await request('/api/summary');
+    state.summary = summary;
+    renderSummary(summary);
   }
 
-  async function load({ silent = false } = {}) {
-    const start = $('start').value || MIN_START;
-    const end = $('end').value || todayCN();
-
-    if (start > end) {
-      showError('开始日期不能晚于结束日期。');
-      return;
-    }
-
-    const seq = ++requestSeq;
-
+  async function loadSeries({ silent = false } = {}) {
+    const mySeq = ++seq;
     if (controller) controller.abort();
     controller = new AbortController();
     timedOut = false;
 
-    const timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, REQUEST_TIMEOUT);
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT);
+
+    const today = todayCN();
+    const days = RANGES[state.range];
+    const displayStart = days ? shiftDate(today, -days) : '2024-01-01';
+    // 多取 15 天，用来算区间首行的“较前一日”
+    const fetchStart = shiftDate(displayStart, -15);
 
     setBusy(true);
-    if (!silent) hideError();
+    if (!silent) hideAlert();
 
     try {
-      const query = new URLSearchParams({
-        start,
-        end,
-        period: state.period,
-        limit: String(MAX_ROWS)
-      });
+      const query = new URLSearchParams({ start: fetchStart, end: today, period: 'daily', limit: String(MAX_ROWS) });
+      const body = await request('/api/data?' + query.toString(), { signal: controller.signal });
+      if (mySeq !== seq) return;
 
-      const body = await request('/api/data?' + query.toString(), {
-        signal: controller.signal
-      });
+      const all = (body.data || [])
+        .map((row) => ({
+          date: row.date,
+          rz: Number(row.financing),
+          rq: Number(row.lending),
+          total: Number(row.total)
+        }))
+        .filter((row) => row.date && [row.rz, row.rq, row.total].every(Number.isFinite));
 
-      if (seq !== requestSeq) return;
+      // 日变化一律用“前一个交易日”算，和首屏口径一致
+      const withChange = all.map((row, index) => ({
+        ...row,
+        change: index > 0 ? row.total - all[index - 1].total : null
+      }));
 
-      state.raw = (body.data || [])
-        .map(toPoint)
-        .filter((point) => point.date && [point.rz, point.rq, point.total].every(Number.isFinite));
+      state.rows = withChange.filter((row) => row.date >= displayStart);
 
-      state.range = { start, end };
+      renderChart();
+      renderTable();
 
-      persistRange();
-      hideError();
-      render();
-
-      if (!state.raw.length) {
-        showError('当前区间没有数据。可以扩大日期区间，或点击「↻ 立即同步」拉取最新交易日。');
+      if (!state.rows.length) {
+        showAlert('当前范围没有数据。可以点「↻ 立即更新」拉一次，或在部署端执行全量回填。');
       }
     } catch (error) {
-      if (seq !== requestSeq) return;
-
-      if (error.name === 'AbortError') {
-        if (timedOut) {
-          showError('读取超时（' + (REQUEST_TIMEOUT / 1000) + ' 秒），请检查网络后重试。');
-          setStatus('读取超时', true);
-        }
-      } else {
-        // 失败时保留上一份数据，不清空图表
-        showError('读取失败：' + error.message);
-        setStatus('数据读取失败', true);
+      if (mySeq !== seq) return;
+      if (error.name !== 'AbortError' || timedOut) {
+        showAlert('读取失败：' + (timedOut ? '请求超时，请稍后重试' : error.message));
       }
-
-      render();
     } finally {
       clearTimeout(timer);
-      if (seq === requestSeq) {
+      if (mySeq === seq) {
         setBusy(false);
         controller = null;
       }
@@ -557,107 +408,82 @@ tbody tr:hover td{background:#fafcff}
   }
 
   function setBusy(busy) {
-    state.busy = busy;
-    $('apply').disabled = busy;
     $('sync').disabled = busy;
-    $('apply').textContent = busy ? '查询中…' : '查询区间';
+    $('sync').textContent = busy ? '更新中…' : '↻ 立即更新';
   }
 
-  function persistRange() {
-    const params = new URLSearchParams({
-      start: state.range.start,
-      end: state.range.end,
-      period: state.period
-    });
-    try {
-      history.replaceState(null, '', location.pathname + '?' + params.toString());
-    } catch {
-      /* file:// 等环境忽略 */
+  /* ------------------------------ 首屏渲染 ------------------------------ */
+
+  function setChip(id, changeObj) {
+    const el = $(id);
+    if (!changeObj || !Number.isFinite(changeObj.abs)) {
+      el.className = 'chip flat';
+      el.textContent = '—';
+      return;
     }
+    const { abs, pct } = changeObj;
+    const arrow = abs > 0 ? '▲' : abs < 0 ? '▼' : '·';
+    el.className = 'chip ' + (abs > 0 ? 'up' : abs < 0 ? 'down' : 'flat');
+    el.textContent = arrow + ' ' + signText(abs) + ' 亿（' + signText(pct) + '%）';
   }
 
-  function restoreRange() {
-    const params = new URLSearchParams(location.search);
-    const start = params.get('start');
-    const end = params.get('end');
-    const period = params.get('period');
-
-    if (start && /^\d{4}-\d{2}-\d{2}$/.test(start)) $('start').value = start;
-    if (end && /^\d{4}-\d{2}-\d{2}$/.test(end)) $('end').value = end;
-    if (period && PERIOD_LABEL[period]) setPeriod(period, false);
-  }
-
-  function setPeriod(period, reload = true) {
-    state.period = period;
-    document.querySelectorAll('#periodTabs button').forEach((button) => {
-      const active = button.dataset.p === period;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-    if (reload) load();
-  }
-
-  /* --------------------------------- 渲染 --------------------------------- */
-
-  function render() {
-    state.view = state.raw.slice();
-
-    renderCards();
-
-    $('chartHint').textContent =
-      PERIOD_HINT[state.period] +
-      ' 当前区间 ' + state.range.start + ' ~ ' + state.range.end +
-      '，共 ' + state.view.length + ' 条，单位亿元。' +
-      '两融总余额与融资余额量级几乎重合，图中默认隐藏，点图例可显示。';
-
-    renderChart();
-    renderTable();
-  }
-
-  function renderCards() {
-    const view = state.view;
-
-    if (!view.length) {
-      $('latestRz').textContent = '—';
-      $('latestRq').textContent = '—';
-      $('latestTotal').textContent = '—';
-      $('rzDate').textContent = '暂无区间数据';
-      $('rqDate').textContent = '暂无区间数据';
-      $('totalDelta').textContent = '暂无区间数据';
-      $('totalDelta').className = 'delta';
+  function renderSummary(summary) {
+    if (!summary || summary.empty || !summary.latest) {
+      $('status').textContent = '库里还没有数据';
+      showAlert('数据库是空的：点「↻ 立即更新」拉取最近数据，或在部署端调用 /api/admin/backfill 做全量回填。');
       return;
     }
 
-    const last = view[view.length - 1];
-    const prev = view.length > 1 ? view[view.length - 2] : null;
+    const { latest, day, week, today } = summary;
 
-    $('latestRz').textContent = fmt(last.rz) + ' 亿';
-    $('latestRq').textContent = fmt(last.rq) + ' 亿';
-    $('latestTotal').textContent = fmt(last.total) + ' 亿';
+    $('totalValue').textContent = fmt(latest.total);
+    $('rzValue').textContent = fmt(latest.financing);
+    $('rqValue').textContent = fmt(latest.lending);
 
-    $('rzDate').textContent = '截至 ' + last.date;
-    $('rqDate').textContent = '截至 ' + last.date;
+    setChip('dayChip', day && day.total);
+    setChip('rzChip', day && day.financing);
+    setChip('rqChip', day && day.lending);
 
-    if (prev) {
-      const diff = last.total - prev.total;
-      $('totalDelta').textContent =
-        '较 ' + prev.date + ' ' + deltaText(diff) + ' 亿';
-      $('totalDelta').className =
-        'delta ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '');
+    $('totalMeta').textContent = '截至 ' + latest.date +
+      (day ? '　较 ' + day.fromDate : '') +
+      (latest.date !== today ? '　（' + today + ' 尚未披露）' : '');
+
+    if (week && week.total) {
+      $('weekValue').textContent = signText(week.total.abs);
+      $('weekValue').className = week.total.abs > 0 ? 'value up-text' : week.total.abs < 0 ? 'value down-text' : 'value';
+      $('weekChip').className = 'chip ' + (week.total.abs > 0 ? 'up' : week.total.abs < 0 ? 'down' : 'flat');
+      $('weekChip').textContent = '本周' + (week.total.abs > 0 ? '增加' : week.total.abs < 0 ? '减少' : '持平') +
+        ' ' + signText(week.total.pct) + '%';
+      $('weekMeta').textContent = '较 ' + week.fromDate + ' 收盘（本周一 ' + week.monday + ' 起算）';
     } else {
-      $('totalDelta').textContent = '无上一期可比数据';
-      $('totalDelta').className = 'delta';
+      $('weekValue').textContent = '—';
+      $('weekValue').className = 'value';
+      $('weekChip').className = 'chip flat';
+      $('weekChip').textContent = '暂无基准';
+      $('weekMeta').textContent = '缺少上周收盘数据';
+    }
+
+    $('status').textContent = '最新 ' + latest.date + '　｜　自动更新 08:30 / 18:30 / 20:30 / 22:30';
+
+    if (latest.date !== today) {
+      const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
+      if (weekday === 0 || weekday === 6) {
+        showAlert('今天是周末，交易所不披露两融数据，显示最近一个交易日（' + latest.date + '）。', 'info');
+      } else {
+        showAlert('今天（' + today + '）的两融数据通常在收盘后 19:00 左右披露；系统 18:30 / 20:30 / 22:30 会自动重试，当前显示最近一次数据（' + latest.date + '）。', 'info');
+      }
     }
   }
 
+  /* -------------------------------- 图表 -------------------------------- */
+
   async function renderChart() {
-    const view = state.view;
+    const rows = state.rows;
     const lib = await ensureEcharts();
 
     if (!lib) {
       if (!chart) {
-        $('chart').innerHTML =
-          '<div class="chart-fallback">图表库加载失败（网络可能拦截了 CDN），下方数据表不受影响。</div>';
+        $('chart').innerHTML = '<div class="chart-fallback">图表库加载失败（网络可能拦截了 CDN），下方历史数据不受影响。</div>';
       }
       return;
     }
@@ -668,163 +494,104 @@ tbody tr:hover td{background:#fafcff}
     }
 
     const narrow = $('chart').clientWidth < 620;
-    chartNarrow = narrow;
-    const dates = view.map((point) => point.date);
-    const isDaily = state.period === 'daily';
 
     chart.setOption({
       animation: false,
-
       tooltip: {
         trigger: 'axis',
-        axisPointer: { type: 'cross' },
         backgroundColor: '#172033',
         borderWidth: 0,
         textStyle: { color: '#fff' },
         formatter: (params) => {
           if (!params || !params.length) return '';
-          const point = view[params[0].dataIndex];
-          if (!point) return '';
-          return [
-            '<b>' + esc(point.date) + '</b>',
-            '融资余额：' + fmt(point.rz) + ' 亿元',
-            '融券余额：' + fmt(point.rq) + ' 亿元',
-            '两融总余额：' + fmt(point.total) + ' 亿元'
-          ].join('<br/>');
+          const row = rows[params[0].dataIndex];
+          if (!row) return '';
+          const changeText = Number.isFinite(row.change)
+            ? (row.change > 0 ? '▲ +' : row.change < 0 ? '▼ ' : '· ') + fmt(Math.abs(row.change)) + ' 亿'
+            : '—';
+          return '<b>' + esc(row.date) + '</b><br/>' +
+            '两融余额：' + fmt(row.total) + ' 亿元<br/>' +
+            '较前一日：' + changeText + '<br/>' +
+            '融资余额：' + fmt(row.rz) + ' 亿元<br/>' +
+            '融券余额：' + fmt(row.rq) + ' 亿元';
         }
       },
-
-      legend: {
-        top: narrow ? 0 : 4,
-        itemGap: narrow ? 10 : 14,
-        itemWidth: narrow ? 16 : 24,
-        itemHeight: narrow ? 8 : 13,
-        textStyle: { fontSize: narrow ? 11 : 12 },
-        data: ['融资余额', '融券余额', '两融总余额'],
-        // 总余额 = 融资 + 融券，在万亿元量级上两者几乎重合，默认收起总余额避免“一条线”误读
-        selected: { 两融总余额: false }
-      },
-
-      grid: {
-        left: narrow ? 54 : 78,
-        right: narrow ? 52 : 74,
-        top: narrow ? 84 : 52,
-        bottom: narrow ? 52 : 56
-      },
-
+      grid: { left: narrow ? 56 : 74, right: narrow ? 16 : 26, top: 24, bottom: 34 },
       xAxis: {
         type: 'category',
         boundaryGap: false,
-        data: dates,
+        data: rows.map((row) => row.date),
+        axisLine: { lineStyle: { color: '#dfe6f1' } },
+        axisTick: { show: false },
         axisLabel: {
-          hideOverlap: true,
           color: '#748096',
           fontSize: narrow ? 10 : 12,
-          formatter: (value) => (isDaily ? String(value).slice(5) : String(value))
+          hideOverlap: true,
+          formatter: (value) => String(value).slice(5)
         }
       },
-
-      // 融券余额量级只有融资的百分之一左右，单独一根轴才不会压成一条直线
-      yAxis: [
-        {
-          type: 'value',
-          name: narrow ? '' : '融资/两融（亿元）',
-          scale: true,
-          axisLabel: {
-            color: '#748096',
-            fontSize: narrow ? 10 : 12,
-            formatter: (value) => value.toLocaleString('zh-CN')
-          },
-          splitLine: { lineStyle: { color: '#eef2f8' } }
-        },
-        {
-          type: 'value',
-          name: narrow ? '融券' : '融券（亿元）',
-          nameTextStyle: { color: '#f39a38', fontSize: narrow ? 10 : 12 },
-          scale: true,
-          axisLabel: {
-            color: '#f39a38',
-            fontSize: narrow ? 10 : 12,
-            formatter: (value) => value.toLocaleString('zh-CN')
-          },
-          splitLine: { show: false }
+      yAxis: {
+        type: 'value',
+        scale: true,
+        splitLine: { lineStyle: { color: '#eef2f8' } },
+        axisLabel: {
+          color: '#748096',
+          fontSize: narrow ? 10 : 12,
+          formatter: (value) => value.toLocaleString('zh-CN')
         }
-      ],
-
-      dataZoom: [
-        { type: 'inside', start: 0, end: 100 },
-        { type: 'slider', height: 18, bottom: 10 }
-      ],
-
-      series: [
-        {
-          name: '融资余额',
-          type: 'line',
-          yAxisIndex: 0,
-          showSymbol: false,
-          lineStyle: { width: 2.2, color: '#3478f6' },
-          itemStyle: { color: '#3478f6' },
-          emphasis: { focus: 'series' },
-          data: view.map((point) => Number(point.rz.toFixed(4)))
+      },
+      dataZoom: [{ type: 'inside' }],
+      series: [{
+        name: '两融余额',
+        type: 'line',
+        showSymbol: false,
+        smooth: false,
+        lineStyle: { width: 2.2, color: '#3478f6' },
+        itemStyle: { color: '#3478f6' },
+        areaStyle: {
+          color: {
+            type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: [
+              { offset: 0, color: 'rgba(52,120,246,.26)' },
+              { offset: 1, color: 'rgba(52,120,246,.02)' }
+            ]
+          }
         },
-        {
-          name: '融券余额',
-          type: 'line',
-          yAxisIndex: 1,
-          showSymbol: false,
-          lineStyle: { width: 1.8, color: '#f39a38', type: 'dashed' },
-          itemStyle: { color: '#f39a38' },
-          emphasis: { focus: 'series' },
-          data: view.map((point) => Number(point.rq.toFixed(4)))
-        },
-        {
-          name: '两融总余额',
-          type: 'line',
-          yAxisIndex: 0,
-          showSymbol: false,
-          lineStyle: { width: 2.6, color: '#19a783' },
-          itemStyle: { color: '#19a783' },
-          emphasis: { focus: 'series' },
-          data: view.map((point) => Number(point.total.toFixed(4)))
-        }
-      ]
+        data: rows.map((row) => Number(row.total.toFixed(2)))
+      }]
     }, true);
   }
 
+  /* -------------------------------- 表格 -------------------------------- */
+
   function renderTable() {
     const keyword = $('search').value.trim();
-
     const rows = [];
-    for (let i = state.view.length - 1; i >= 0; i -= 1) {
-      const point = state.view[i];
-      if (keyword && !point.date.includes(keyword)) continue;
 
-      const prev = i > 0 ? state.view[i - 1] : null;
-      const diff = prev ? point.total - prev.total : NaN;
-      const cls = Number.isFinite(diff) ? (diff > 0 ? 'up' : diff < 0 ? 'down' : '') : '';
+    for (let i = state.rows.length - 1; i >= 0; i -= 1) {
+      const row = state.rows[i];
+      if (keyword && !row.date.includes(keyword)) continue;
 
+      const cls = Number.isFinite(row.change) ? (row.change > 0 ? 'up-text' : row.change < 0 ? 'down-text' : '') : '';
       rows.push(
         '<tr>' +
-        '<td>' + esc(point.date) + '</td>' +
-        '<td>' + fmt(point.rz) + '</td>' +
-        '<td>' + fmt(point.rq) + '</td>' +
-        '<td><b>' + fmt(point.total) + '</b></td>' +
-        '<td class="' + cls + '">' + (Number.isFinite(diff) ? deltaText(diff) : '—') + '</td>' +
+        '<td>' + esc(row.date) + '</td>' +
+        '<td><b>' + fmt(row.total) + '</b></td>' +
+        '<td class="' + cls + '">' + (Number.isFinite(row.change) ? signText(row.change) : '—') + '</td>' +
+        '<td>' + fmt(row.rz) + '</td>' +
+        '<td>' + fmt(row.rq) + '</td>' +
         '</tr>'
       );
     }
 
-    $('count').textContent = rows.length + ' / ' + state.view.length + ' 条';
-
-    const visible = rows.slice(0, RENDER_ROW_LIMIT);
-    $('tbody').innerHTML = visible.length
-      ? visible.join('')
+    $('count').textContent = rows.length + ' / ' + state.rows.length + ' 条';
+    $('tbody').innerHTML = rows.length
+      ? rows.slice(0, RENDER_LIMIT).join('')
       : '<tr><td colspan="5" class="empty">没有符合条件的数据</td></tr>';
 
     const note = $('rowNote');
-    if (rows.length > RENDER_ROW_LIMIT) {
-      note.textContent = '为保证滚动顺畅，表格只渲染最近 ' + RENDER_ROW_LIMIT +
-        ' 行；缩小日期区间或导出 CSV 可查看全部 ' + rows.length + ' 行。';
+    if (rows.length > RENDER_LIMIT) {
+      note.textContent = '表格只渲染最近 ' + RENDER_LIMIT + ' 条，导出 CSV 可拿到全部 ' + rows.length + ' 条。';
       note.classList.remove('hidden');
     } else {
       note.classList.add('hidden');
@@ -832,160 +599,82 @@ tbody tr:hover td{background:#fafcff}
     }
   }
 
-  /* -------------------------------- 交互事件 ------------------------------- */
+  /* -------------------------------- 交互 -------------------------------- */
 
-  $('periodTabs').addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-p]');
-    if (!button || state.period === button.dataset.p) return;
-    setPeriod(button.dataset.p);
-  });
+  $('rangeSeg').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-r]');
+    if (!button || state.range === button.dataset.r) return;
 
-  $('apply').addEventListener('click', () => load());
-
-  $('reset').addEventListener('click', () => {
-    $('start').value = MIN_START;
-    $('end').value = todayCN();
-    $('search').value = '';
-    setPeriod('daily', false);
-    load();
+    state.range = button.dataset.r;
+    document.querySelectorAll('#rangeSeg button').forEach((item) => {
+      const active = item === button;
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-pressed', String(active));
+    });
+    loadSeries();
   });
 
   $('search').addEventListener('input', renderTable);
 
-  ['start', 'end'].forEach((id) => {
-    $(id).addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') load();
-    });
-  });
-
   $('download').addEventListener('click', () => {
-    if (!state.view.length) {
-      showError('当前没有可导出的数据。');
+    if (!state.rows.length) {
+      showAlert('当前没有可导出的数据。');
       return;
     }
 
-    const header = ['交易日期', '融资余额(亿元)', '融券余额(亿元)', '两融总余额(亿元)', '较前值(亿元)'];
-
-    const lines = [header];
-    state.view.forEach((point, index) => {
-      const prev = index > 0 ? state.view[index - 1] : null;
-      const diff = prev ? point.total - prev.total : NaN;
+    const lines = [['日期', '两融余额(亿元)', '较前一日(亿元)', '融资余额(亿元)', '融券余额(亿元)']];
+    state.rows.forEach((row) => {
       lines.push([
-        point.date,
-        point.rz.toFixed(2),
-        point.rq.toFixed(2),
-        point.total.toFixed(2),
-        Number.isFinite(diff) ? diff.toFixed(2) : ''
+        row.date,
+        row.total.toFixed(2),
+        Number.isFinite(row.change) ? row.change.toFixed(2) : '',
+        row.rz.toFixed(2),
+        row.rq.toFixed(2)
       ]);
     });
 
-    const csv = '\ufeff' + lines.map((row) => row.join(',')).join('\r\n');
-
+    const csv = '\ufeff' + lines.map((line) => line.join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = '沪深京两融余额_' + state.range.start + '_' + state.range.end + '_' + state.period + '.csv';
+    link.download = '两融余额_' + state.rows[0].date + '_' + state.rows[state.rows.length - 1].date + '.csv';
     document.body.appendChild(link);
     link.click();
     link.remove();
-
-    // 稍后再释放，避免部分浏览器下载被中断
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
   });
 
   $('sync').addEventListener('click', async () => {
-    const button = $('sync');
-    const original = button.textContent;
-
-    button.disabled = true;
-    button.textContent = '同步中…';
-    hideError();
+    setBusy(true);
+    hideAlert();
 
     try {
       const result = await request('/api/sync', { method: 'POST' });
+      await Promise.all([loadSummary(), loadSeries({ silent: true })]);
 
-      $('syncInfo').textContent =
-        '手动同步成功：写入 ' + (result.rowsWritten ?? 0) + ' 行，最新日期 ' +
-        (result.latestDate || '暂无新日期') + '。';
-
-      await load({ silent: true });
+      showAlert('已更新：写入 ' + (result.rowsWritten ?? 0) + ' 行，最新数据日期 ' +
+        (result.latestDate || (state.summary && state.summary.latest && state.summary.latest.date) || '—') + '。', 'info');
     } catch (error) {
-      if (error.status === 429) {
-        showError('同步过于频繁：' + error.message);
-      } else {
-        showError('同步失败：' + error.message);
-      }
-      setStatus('同步失败', true);
+      showAlert('更新失败：' + error.message + (error.status === 429 ? '（同步过于频繁，稍后再试）' : ''));
     } finally {
-      button.disabled = false;
-      button.textContent = original;
+      setBusy(false);
     }
   });
 
-  const handleResize = () => {
-    if (!chart) return;
-
-    // 跨过断点时图例/坐标轴布局要重算，单纯 resize 会重叠
-    const narrow = $('chart').clientWidth < 620;
-    if (narrow !== chartNarrow) {
-      renderChart();
-      return;
-    }
-
-    chart.resize();
-  };
-
+  const handleResize = () => { if (chart) chart.resize(); };
   if ('ResizeObserver' in window) {
     new ResizeObserver(handleResize).observe($('chart'));
   } else {
     window.addEventListener('resize', handleResize);
   }
 
-  /* --------------------------------- 初始化 -------------------------------- */
+  /* -------------------------------- 初始化 ------------------------------- */
 
-  async function initStatus() {
-    try {
-      const health = await request('/api/health');
-
-      if (!health.count) {
-        setStatus('库内暂无数据', true);
-        showError('数据库为空：点击「↻ 立即同步」拉取最近 20 个交易日，或用管理接口触发全量回填。');
-        return;
-      }
-
-      const sync = health.lastSync;
-      const syncText = sync
-        ? '上次同步 ' + sync.status + (sync.finishedAt ? ' · ' + new Date(sync.finishedAt).toLocaleString('zh-CN') : '')
-        : '尚无同步记录';
-
-      setStatus('库内 ' + health.count + ' 条 · 最新 ' + (health.latestDate || '—') + ' · ' + syncText);
-
-      if (health.latestDate && health.targetEndDate && health.latestDate < health.targetEndDate) {
-        const gap = Math.round(
-          (Date.parse(health.targetEndDate) - Date.parse(health.latestDate)) / 86400000
-        );
-        if (gap > 3) {
-          showError('数据滞后 ' + gap + ' 天（最新 ' + health.latestDate + '）：可能是节假日，或数据源尚未发布，可点「↻ 立即同步」重试。');
-        }
-      }
-
-      if (sync && sync.status === 'failed') {
-        showError('上次同步失败：' + (sync.message || '未知原因') + '，可稍后重试。');
-      }
-    } catch (error) {
-      setStatus('健康检查失败，继续加载数据…', true);
-    }
-  }
-
-  const initialEnd = todayCN();
-  $('end').value = initialEnd;
-
-  restoreRange();
-  if (!$('end').value) $('end').value = initialEnd;
-  if (!$('start').value) $('start').value = MIN_START;
-
-  initStatus();
-  load();
+  loadSummary().catch((error) => {
+    $('status').textContent = '汇总接口读取失败';
+    showAlert('读取失败：' + error.message);
+  });
+  loadSeries();
 })();
 </script>
 <div data-html-page-server-download-watermark="true" aria-label="Doubao AI" style="position:fixed!important;right:12px!important;bottom:12px!important;z-index:2147483647!important;pointer-events:none!important;user-select:none!important;display:block!important;margin:0!important;padding:0!important;line-height:0!important;"><svg width="60" height="14" viewBox="0 0 60 14" fill="none" xmlns="http://www.w3.org/2000/svg">
