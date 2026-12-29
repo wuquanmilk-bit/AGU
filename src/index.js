@@ -593,11 +593,23 @@ async function handleSync(request, env, headers) {
     );
   }
 
+  const end = todayChina();
   const report = await runSync(env, {
     start: clampStart(daysAgoChina(SYNC_WINDOW_DAYS.manual)),
-    end: todayChina(),
+    end,
     mode: 'manual'
   });
+
+  // 手动更新顺带补期指，失败不影响两融结果
+  try {
+    report.futures = await syncFuturesWindow(env, {
+      start: daysAgoChina(SYNC_WINDOW_DAYS.manual),
+      end,
+      maxDays: 6
+    });
+  } catch (error) {
+    report.futures = { error: error?.message || String(error) };
+  }
 
   return json(report, 200, headers);
 }
@@ -793,9 +805,22 @@ async function loadFuturesSnapshot(date) {
   return snapshot;
 }
 
-async function handleFutures(request, env, headers) {
-  const today = todayChina();
+/** 交易日列表（跳过周末；法定节假日靠抓取失败跳过） */
+function tradingDaysBetween(start, end) {
+  const days = [];
+  const cursor = new Date(`${start}T00:00:00Z`);
+  const last = new Date(`${end}T00:00:00Z`);
+  while (cursor <= last) {
+    const weekday = cursor.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) days.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return days;
+}
 
+/** 实时抓最近一个有数据的交易日（最多回溯 5 个工作日） */
+async function liveFuturesSnapshot() {
+  const today = todayChina();
   for (let offset = 0; offset < FUTURES_LOOKBACK_DAYS; offset += 1) {
     const date = daysAgoChina(offset);
     if (date > today) break;
@@ -804,16 +829,101 @@ async function handleFutures(request, env, headers) {
     if (weekday === 0 || weekday === 6) continue;
 
     const snapshot = await loadFuturesSnapshot(date);
-    if (snapshot) {
-      return json(
-        { ok: true, ...snapshot, missingProducts: FUTURES_PRODUCTS.length - snapshot.products.length },
-        200,
-        headers
-      );
+    if (snapshot) return snapshot;
+  }
+  return null;
+}
+
+async function upsertFutures(env, snapshot) {
+  const payload = JSON.stringify({ products: snapshot.products, total: snapshot.total });
+  await env.DB
+    .prepare(
+      `INSERT INTO futures_daily (trade_date, citic_delta, market_delta, payload, fetched_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(trade_date) DO UPDATE SET
+         citic_delta = excluded.citic_delta,
+         market_delta = excluded.market_delta,
+         payload = excluded.payload,
+         fetched_at = excluded.fetched_at`
+    )
+    .bind(snapshot.date, snapshot.total.citicDelta, snapshot.total.allDelta, payload, new Date().toISOString())
+    .run();
+}
+
+/**
+ * 补齐 [start, end] 区间里库里缺失的交易日。
+ * 单次最多补 maxDays 天：每天 4 个子请求，留出 Workers 50 个子请求的余量。
+ */
+async function syncFuturesWindow(env, { start, end, maxDays = 8 }) {
+  if (!env.DB) return { checked: 0, missing: 0, written: 0 };
+
+  const days = tradingDaysBetween(start, end);
+  const existing = await env.DB
+    .prepare('SELECT trade_date FROM futures_daily WHERE trade_date >= ? AND trade_date <= ?')
+    .bind(start, end)
+    .all();
+  const have = new Set((existing.results || []).map((row) => row.trade_date));
+  const missing = days.filter((date) => !have.has(date)).slice(-maxDays);
+
+  let written = 0;
+  for (const date of missing) {
+    const snapshot = await loadFuturesSnapshot(date);
+    if (!snapshot) continue;
+    await upsertFutures(env, snapshot);
+    written += 1;
+  }
+
+  return { checked: days.length, missing: missing.length, written };
+}
+
+async function handleFutures(request, env, headers) {
+  const url = new URL(request.url);
+  const start = url.searchParams.get('start') || '1990-01-01';
+  const end = url.searchParams.get('end') || '2999-12-31';
+  const limit = Math.min(Number(url.searchParams.get('limit')) || 5000, MAX_QUERY_LIMIT);
+
+  let latest = null;
+
+  if (env.DB) {
+    const row = await env.DB
+      .prepare('SELECT trade_date, payload FROM futures_daily ORDER BY trade_date DESC LIMIT 1')
+      .first();
+    if (row && row.payload) {
+      try {
+        const parsed = JSON.parse(row.payload);
+        latest = { date: row.trade_date, products: parsed.products || [], total: parsed.total || null };
+      } catch {
+        latest = null;
+      }
     }
   }
 
-  return json({ ok: false, error: '中金所持仓数据暂不可用，请稍后重试' }, 502, headers);
+  // 库里还没有数据（刚部署）：临时实时算一天，页面不至于空着
+  if (!latest) {
+    const snapshot = await liveFuturesSnapshot();
+    if (!snapshot) {
+      return json({ ok: false, error: '中金所持仓数据暂不可用，请稍后重试' }, 502, headers);
+    }
+    latest = { date: snapshot.date, products: snapshot.products, total: snapshot.total };
+  }
+
+  let history = [];
+  if (env.DB) {
+    const rows = await env.DB
+      .prepare(
+        `SELECT trade_date, citic_delta, market_delta FROM futures_daily
+         WHERE trade_date >= ? AND trade_date <= ? ORDER BY trade_date ASC LIMIT ?`
+      )
+      .bind(start, end, limit)
+      .all();
+    history = (rows.results || []).map((row) => ({
+      date: row.trade_date,
+      citicDelta: row.citic_delta,
+      marketDelta: row.market_delta
+    }));
+  }
+
+  return json({ ok: true, date: latest.date, products: latest.products, total: latest.total, history, count: history.length }, 200, headers);
 }
 
 /* ------------------------------- 首屏汇总 -------------------------------- */
@@ -956,16 +1066,27 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
+    const end = todayChina();
     const task = runSync(env, {
       start: clampStart(daysAgoChina(SYNC_WINDOW_DAYS.cron)),
-      end: todayChina(),
+      end,
       mode: `cron:${controller.cron}`
     });
 
+    // 期指持仓独立跑：抓取失败不影响两融
+    const futures = syncFuturesWindow(env, {
+      start: daysAgoChina(SYNC_WINDOW_DAYS.cron),
+      end,
+      maxDays: 8
+    });
+
     ctx.waitUntil(
-      task.catch(error => {
-        // runSync 内部已把失败写入 sync_runs，这里只兜住未处理的 Promise 拒绝
-        console.error('[cron] sync failed', error?.stack || error);
+      Promise.allSettled([task, futures]).then((results) => {
+        results.forEach((result) => {
+          if (result.status === 'rejected') {
+            console.error('[cron] sync failed', result.reason?.stack || result.reason);
+          }
+        });
       })
     );
   }

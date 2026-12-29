@@ -34,12 +34,8 @@ body{
   -webkit-font-smoothing:antialiased
 }
 .wrap{max-width:1180px;margin:auto;padding:26px 22px 46px;padding-bottom:calc(46px + env(safe-area-inset-bottom))}
-.install{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:0 0 14px;padding:10px 14px;
-  border:1px solid #cfe0ff;border-radius:12px;background:#eef5ff;color:#2a5aa8;font-size:13px}
-.install.hidden{display:none}
-.install button{border:0;background:#3478f6;color:#fff;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
-.install .hidden{display:none}
-.install .close{border:0;background:transparent;color:#2a5aa8;font-size:16px;line-height:1;cursor:pointer;padding:0 2px}
+.btn.ghost{color:var(--blue);border-color:#cddffb;background:#f7faff}
+.btn.ghost:hover:not(:disabled){background:#ecf4ff;border-color:#a9c8f7}
 
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap}
 .eyebrow{color:var(--blue);font-weight:700;letter-spacing:1px;font-size:12px}
@@ -93,6 +89,9 @@ body{
 }
 .seg button.active{background:#eaf1ff;border-color:#c9d9ff;color:#245fc2;font-weight:650}
 .chart{height:330px;width:100%;margin-top:10px}
+.chart.small{height:230px}
+.subhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+.subhead h3{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
 .chart-fallback{
   display:flex;align-items:center;justify-content:center;height:100%;
   color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:10px
@@ -143,8 +142,10 @@ tbody tr:hover td{background:#fafcff}
   .kpi.main,.kpi:last-child{grid-column:span 1}
   .kpi.main .value{font-size:32px}
   .chart{height:280px}
-  .pill{max-width:none;flex:1 1 230px}
-  .head-right{width:100%}
+  .pill{max-width:none;flex:1 1 100%}
+  .head-right{width:100%;gap:8px}
+  .head-right .btn{flex:1 1 0}
+  .btn.ghost{font-size:13px}
   .toolbar input{width:150px}
   .scroll-hint{display:block}
 }
@@ -162,17 +163,10 @@ tbody tr:hover td{background:#fafcff}
   </div>
   <div class="head-right">
     <div class="pill" id="status" role="status" aria-live="polite">正在读取最新数据…</div>
+    <button type="button" class="btn ghost" id="installBtn" title="把这个看板放到手机桌面">＋ 添加到桌面</button>
     <button type="button" class="btn primary" id="sync">↻ 立即更新</button>
   </div>
 </header>
-
-<div class="install hidden" id="install">
-  <span id="installText">把看板装到桌面，打开就是全屏，不用每次找网址。</span>
-  <span style="display:flex;gap:8px;align-items:center">
-    <button type="button" id="installBtn">添加到桌面</button>
-    <button type="button" class="close" id="installClose" aria-label="关闭">×</button>
-  </span>
-</div>
 
 <div class="alert hidden" id="banner" role="status"></div>
 
@@ -211,7 +205,7 @@ tbody tr:hover td{background:#fafcff}
     <h2>余额走势</h2>
     <div class="seg" id="rangeSeg" role="tablist" aria-label="时间范围">
       <button type="button" data-r="1m" class="active" aria-pressed="true">近1月</button>
-      <button type="button" data-r="3m" aria-pressed="false">近3月</button>
+      <button type="button" data-r="3m" class="active" aria-pressed="true">近3月</button>
       <button type="button" data-r="6m" aria-pressed="false">近半年</button>
       <button type="button" data-r="1y" aria-pressed="false">近1年</button>
       <button type="button" data-r="all" aria-pressed="false">全部</button>
@@ -242,6 +236,22 @@ tbody tr:hover td{background:#fafcff}
       </tbody>
     </table>
   </div>
+
+  <div class="subhead">
+    <h3>四个品种合计的净多单变化（手）</h3>
+    <div class="toolbar">
+      <div class="seg" id="futRangeSeg" role="tablist" aria-label="期指时间范围">
+        <button type="button" data-r="1m" aria-pressed="false">近1月</button>
+        <button type="button" data-r="3m" aria-pressed="false">近3月</button>
+        <button type="button" data-r="6m" aria-pressed="false">近半年</button>
+        <button type="button" data-r="1y" aria-pressed="false">近1年</button>
+        <button type="button" data-r="all" aria-pressed="false">全部</button>
+      </div>
+      <button type="button" class="btn" id="futDownload">导出 CSV</button>
+    </div>
+  </div>
+  <div id="futChart" class="chart small" aria-label="期指净多单变化走势"></div>
+
   <div class="note" id="futNote">
     口径：净多单变化 = 当日多头持仓增减 − 空头持仓增减（手），正值为加多/减空，负值为加空/减多。
     中信指中信期货（代客）席位；全市场为中金所前 20 名会员合计，不是全市场真实持仓。数据来自中金所每日持仓排名，收盘后约 15:30 更新。
@@ -303,7 +313,8 @@ tbody tr:hover td{background:#fafcff}
   const RENDER_LIMIT = 1000;
   const RANGES = { '1m': 31, '3m': 92, '6m': 183, '1y': 366, all: null };
 
-  const state = { range: '1m', rows: [], history: [], summary: null, syncText: '' };
+  const state = {
+    fut: { range: '3m', history: [] }, range: '1m', rows: [], history: [], summary: null, syncText: '' };
   let chart = null;
   let echartsPromise = null;
   let seq = 0;
@@ -476,11 +487,100 @@ tbody tr:hover td{background:#fafcff}
       });
       tbody.appendChild(tr);
     });
+
+    state.fut.history = Array.isArray(body.history) ? body.history : [];
+    renderFutChart();
+  }
+
+  /* 期指历史：范围只在本地切，数据一次拉全 */
+
+  let futChart = null;
+  const FUT_MONTHS = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, all: 0 };
+
+  function futRowsInRange() {
+    const history = state.fut.history;
+    const months = FUT_MONTHS[state.fut.range];
+    if (!history.length || !months) return history;
+
+    const last = new Date(history[history.length - 1].date + 'T00:00:00Z');
+    last.setUTCMonth(last.getUTCMonth() - months);
+    const from = last.toISOString().slice(0, 10);
+    return history.filter((row) => row.date >= from);
+  }
+
+  async function renderFutChart() {
+    const echarts = await ensureEcharts();
+    if (!echarts) return;
+
+    const el = $('futChart');
+    if (!futChart) futChart = echarts.init(el, null, { renderer: 'canvas' });
+
+    const rows = futRowsInRange();
+
+    if (!rows.length) {
+      futChart.clear();
+      futChart.setOption({
+        title: { text: '还没有历史数据', left: 'center', top: 'middle', textStyle: { color: '#8b95a8', fontSize: 13, fontWeight: 'normal' } }
+      });
+      return;
+    }
+
+    futChart.setOption({
+      animation: false,
+      grid: { left: 54, right: 18, top: 34, bottom: 28 },
+      legend: { right: 8, top: 0, itemWidth: 14, itemHeight: 8, textStyle: { color: '#5b6678', fontSize: 12 } },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'line' },
+        formatter: (items) => {
+          if (!items.length) return '';
+          const head = items[0].axisValue;
+          const body = items.map((item) => {
+            const value = Number(item.value);
+            const text = (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('zh-CN');
+            return item.marker + item.seriesName + '：<b>' + text + '</b> 手';
+          }).join('<br>');
+          return head + '<br>' + body;
+        }
+      },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: rows.map((row) => row.date.slice(2)),
+        axisLine: { lineStyle: { color: '#dfe6f0' } },
+        axisLabel: { color: '#7b8698', fontSize: 11, hideOverlap: true },
+        axisTick: { show: false }
+      },
+      yAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: '#eef2f8' } },
+        axisLabel: { color: '#7b8698', fontSize: 11 }
+      },
+      series: [
+        {
+          name: '中信期货',
+          type: 'line',
+          data: rows.map((row) => row.citicDelta),
+          symbol: 'none',
+          lineStyle: { width: 1.8, color: '#c9463f' },
+          itemStyle: { color: '#c9463f' }
+        },
+        {
+          name: '全市场（前20会员）',
+          type: 'line',
+          data: rows.map((row) => row.marketDelta),
+          symbol: 'none',
+          lineStyle: { width: 1.8, color: '#3478f6' },
+          itemStyle: { color: '#3478f6' }
+        }
+      ]
+    }, true);
   }
 
   async function loadFutures() {
     try {
-      renderFutures(await request('/api/futures'));
+      const body = await request('/api/futures?start=1990-01-01&limit=10000');
+      renderFutures(body);
     } catch (error) {
       renderFutures({ ok: false, error: '持仓数据读取失败：' + error.message });
     }
@@ -790,6 +890,40 @@ tbody tr:hover td{background:#fafcff}
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
   });
 
+  $('futRangeSeg').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-r]');
+    if (!button || state.fut.range === button.dataset.r) return;
+
+    state.fut.range = button.dataset.r;
+    [...$('futRangeSeg').querySelectorAll('button')].forEach((item) => {
+      const active = item === button;
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-pressed', String(active));
+    });
+    renderFutChart();
+  });
+
+  $('futDownload').addEventListener('click', () => {
+    const rows = state.fut.history;
+    if (!rows.length) {
+      showAlert('期指历史还没有入库，先等一次自动同步或点「立即更新」。');
+      return;
+    }
+
+    const lines = [['日期', '中信合计净多单变化(手)', '全市场合计净多单变化(手)']];
+    rows.forEach((row) => lines.push([row.date, row.citicDelta, row.marketDelta]));
+
+    const csv = '\ufeff' + lines.map((line) => line.join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = '股指期货净多单变化_' + rows[0].date + '_' + rows[rows.length - 1].date + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+  });
+
   $('sync').addEventListener('click', async () => {
     setBusy(true);
     hideAlert();
@@ -807,7 +941,10 @@ tbody tr:hover td{background:#fafcff}
     }
   });
 
-  const handleResize = () => { if (chart) chart.resize(); };
+  const handleResize = () => {
+    if (chart) chart.resize();
+    if (futChart) futChart.resize();
+  };
   if ('ResizeObserver' in window) {
     new ResizeObserver(handleResize).observe($('chart'));
   } else {
@@ -823,42 +960,39 @@ tbody tr:hover td{background:#fafcff}
   loadAll();
   loadFutures();
 
-  /* ------------------------------ PWA 安装 ------------------------------ */
+  /* ------------------------------ 添加到桌面 ----------------------------- */
 
+  const installBtn = $('installBtn');
   const standalone = window.matchMedia('(display-mode: standalone)').matches ||
     window.navigator.standalone === true;
-  const installBox = $('install');
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
   let deferredPrompt = null;
 
-  if (!standalone && !localStorage.getItem('installDismissed')) {
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    if (isIOS) {
-      $('installText').textContent = 'iPhone：点浏览器底部「分享」，选「添加到主屏幕」，就能像 App 一样全屏打开。';
-      $('installBtn').classList.add('hidden');
-      installBox.classList.remove('hidden');
-    }
+  if (standalone) {
+    installBtn.style.display = 'none';
+  } else {
+    installBtn.addEventListener('click', async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        installBtn.style.display = 'none';
+        return;
+      }
+      showAlert(
+        isIOS
+          ? '添加到桌面：点 Safari 底部「分享」，往下滑选「添加到主屏幕」，再点右上角「添加」。'
+          : '添加到桌面：点浏览器右上角菜单，选「安装应用」或「添加到主屏幕」。',
+        'info'
+      );
+    });
   }
 
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     deferredPrompt = event;
-    if (standalone || localStorage.getItem('installDismissed')) return;
-    installBox.classList.remove('hidden');
-    $('installText').textContent = '把看板装到桌面，打开就是全屏，不用每次找网址。';
-    $('installBtn').classList.remove('hidden');
-  });
-
-  $('installBtn').addEventListener('click', async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    installBox.classList.add('hidden');
-  });
-
-  $('installClose').addEventListener('click', () => {
-    installBox.classList.add('hidden');
-    localStorage.setItem('installDismissed', '1');
   });
 
   if ('serviceWorker' in navigator) {
@@ -866,6 +1000,7 @@ tbody tr:hover td{background:#fafcff}
       navigator.serviceWorker.register('/sw.js').catch(() => null);
     });
   }
+
 })();
 </script>
 </body>

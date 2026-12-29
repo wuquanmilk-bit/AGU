@@ -17,6 +17,10 @@ create table margin_daily (
   financing_yuan real, lending_yuan real, total_yuan real,
   source text, source_payload text, fetched_at text
 );
+create table futures_daily (
+  trade_date text primary key,
+  citic_delta integer, market_delta integer, payload text, fetched_at text
+);
 create table sync_runs (
   id integer primary key autoincrement,
   started_at text, finished_at text, status text,
@@ -142,7 +146,7 @@ console.log('\n[同步节流]');
   const r = await call('/api/sync', { method: 'POST' });
   const b = await r.json();
   check('3 小时前的记录不阻塞', r.status === 200, r.status + ' ' + JSON.stringify(b));
-  check('分页拉满 2 页', fetchCalls.join() === '1,2', fetchCalls.join());
+  check('分页拉满 2 页', fetchCalls.filter((n) => n > 0).join() === '1,2', fetchCalls.join());
   check('合并 5 条', b.rowsSeen === 5, String(b.rowsSeen));
   check('写入 5 条', b.rowsWritten === 5, String(b.rowsWritten));
   const latest = await (await call('/api/data?limit=1')).json();
@@ -198,6 +202,52 @@ console.log('\n[股指期货持仓]');
   check('中信净持仓 = 多 − 空', b.products[0].citic.net === 200, String(b.products[0].citic.net));
   check('全市场净多单变化', b.products[0].all.delta === 48, String(b.products[0].all.delta));
   check('合计等于四品种之和', b.total.citicDelta === b.products.reduce((a, x) => a + x.citic.delta, 0), String(b.total.citicDelta));
+}
+
+console.log('\n[股指期货 · 入库与历史]');
+{
+  const citic = Buffer.from([0xd6, 0xd0, 0xd0, 0xc5, 0xc6, 0xda, 0xbb, 0xf5]).toString('latin1') + 'T';
+  const line = (longM, lq, ld, shortM, sq, sd) =>
+    ['20261229', 'IF2701', '1', 'M', '900', '0', longM, lq, ld, shortM, sq, sd].join(',');
+  const body = Buffer.from([line(citic, 1000, 50, citic, 800, 10), line('OTHER', 300, 5, 'OTHER', 200, -3)].join('\r\n'), 'latin1');
+  const payload = JSON.stringify({
+    products: [{ code: 'IF', name: '沪深300', citic: { net: -100, delta: 20, long: 300, short: 400 }, all: { net: -50, delta: 8 } }],
+    total: { citicDelta: 20, allDelta: 8 }
+  });
+  sqlite.exec('delete from futures_daily');
+  const ins = sqlite.prepare('insert into futures_daily values (?,?,?,?,?)');
+  ins.run('2026-12-25', -30, 12, payload, '2026-12-25T08:00:00Z');
+  ins.run('2026-12-28', 20, 8, payload, '2026-12-28T08:00:00Z');
+
+  const r = await worker.fetch(new Request('https://x.dev/api/futures?start=2026-12-01'), { DB, ASSETS: null }, {});
+  const b = await r.json();
+  check('读库返回最新交易日', b.date === '2026-12-28', String(b.date));
+  check('最新明细来自 payload', b.products[0].citic.delta === 20, JSON.stringify(b.products[0]));
+  check('历史两条升序', b.history.map((x) => x.date).join() === '2026-12-25,2026-12-28', JSON.stringify(b.history));
+  check('历史字段映射', b.history[1].citicDelta === 20 && b.history[0].marketDelta === 12, JSON.stringify(b.history));
+
+  // 补数据：只补缺的交易日（2026-12-29），已存在的不重复抓
+  sqlite.exec(`create table if not exists margin_daily (
+    trade_date text primary key, financing_yuan real, lending_yuan real, total_yuan real,
+    source text, source_payload text, fetched_at text)`);
+  sqlite.exec('delete from sync_runs');
+
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('datacenter-web')) {
+      const data = [{ DIM_DATE: '2026-12-29 00:00:00', RZYE: 1e8, RQYE: 1e8, RZRQYE: 2e8 }];
+      return new Response(JSON.stringify({ success: true, result: { pages: 1, data } }), { status: 200 });
+    }
+    if (u.includes('/202612/29/')) return new Response(body, { status: 200 });
+    return new Response('nf', { status: 404 });
+  };
+  const sync = await worker.fetch(new Request('https://x.dev/api/sync', { method: 'POST' }), { DB, ASSETS: null }, {});
+  const sb = await sync.json();
+  globalThis.fetch = prevFetch;
+  const count = sqlite.prepare('select count(*) as c from futures_daily').get().c;
+  check('同步后补上 12-29', count === 3, String(count));
+  check('同步报告带期指结果', sb.futures && sb.futures.written >= 1, JSON.stringify(sb.futures));
 }
 
 console.log(`\n结果：${pass} 通过，${fails.length} 失败`);

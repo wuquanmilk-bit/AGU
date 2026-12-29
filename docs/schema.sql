@@ -28,3 +28,16 @@ CREATE TABLE IF NOT EXISTS sync_runs (
 
 CREATE INDEX IF NOT EXISTS idx_sync_runs_started
   ON sync_runs (started_at);
+
+
+-- 股指期货每日持仓（中信期货 vs 前20会员）
+CREATE TABLE IF NOT EXISTS futures_daily (
+  trade_date     TEXT PRIMARY KEY,
+  citic_delta    INTEGER NOT NULL,
+  market_delta   INTEGER NOT NULL,
+  payload        TEXT NOT NULL,
+  fetched_at     TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_futures_daily_date
+  ON futures_daily (trade_date);
