@@ -1,9 +1,11 @@
-
+# 部署名保持 agu，避免改名后生成新的 Worker 和新的 *.workers.dev 地址
 name = "agu"
 main = "src/index.js"
 compatibility_date = "2026-12-29"
 workers_dev = true
 
+# 静态资源：public/ 下的文件由 ASSETS 绑定直出；
+# /api/* 先交给 Worker，其余请求不再经过 Worker（省一次冷启动）
 [assets]
 directory = "./public"
 binding = "ASSETS"
@@ -15,11 +17,23 @@ database_name = "a-share-margin-db"
 database_id = "0187c1c0-940d-4e90-94c4-42e9de6fae6e"
 migrations_dir = "migrations"
 
-# Cloudflare Cron：北京时间工作日 10:30、12:00、16:30
+# 日志与异常追踪（wrangler tail 需要它才能看到 console 输出）
+[observability]
+enabled = true
+
+# 可选：跨域白名单。不配置时回显请求 Origin；配置后只放行列出的来源。
+# [vars]
+# ALLOWED_ORIGINS = "https://2.diyixiangxian.dpdns.org"
+
 [triggers]
+# Cloudflare Cron 使用 UTC：02:30 / 04:00 / 08:30 = 北京时间 10:30 / 12:00 / 16:30
 crons = ["30 2 * * 1-5", "0 4 * * 1-5", "30 8 * * 1-5"]
 
-# 确认域名在同一个 Cloudflare 账户后再启用
+# 管理接口令牌，不要写进这个文件，用命令行注入：
+#   npx wrangler secret put SYNC_TOKEN
+#
+# 确认域名在同一个 Cloudflare 账户后再启用：
 # [[routes]]
 # pattern = "2.diyixiangxian.dpdns.org"
 # custom_domain = true
+#（注：内容由AI生成）

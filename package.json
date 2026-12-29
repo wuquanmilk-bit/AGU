@@ -6,10 +6,15 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "check": "node --check src/index.js",
+    "test": "node --no-warnings tests/worker.test.mjs",
     "db:create": "wrangler d1 create a-share-margin-db",
     "db:migrate:local": "wrangler d1 migrations apply a-share-margin-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply a-share-margin-db --remote",
     "backfill": "node scripts/backfill.js"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "devDependencies": {
     "wrangler": "^4.55.0"
