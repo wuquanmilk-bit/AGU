@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>下载 两融看板 · Android 版</title>
+<meta name="description" content="沪深京 A 股两融余额与股指期货持仓看板，安卓 App 下载页。" />
+<meta name="theme-color" content="#0b1220" />
+<link rel="icon" href="../icon-192.png" />
+<style>
+  :root{
+    --bg:#f5f7fb; --panel:#ffffff; --line:#e5e9f2; --fg:#101828; --muted:#667085;
+    --accent:#3b82f6; --accent-d:#2563eb; --ok:#0f9d58; --warn:#b45309; --warn-bg:#fff7ed;
+    --radius:16px; --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    padding:20px 16px 48px;
+  }
+  .wrap{max-width:560px;margin:0 auto;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px;margin-bottom:14px;}
+  .hero{display:flex;gap:14px;align-items:center;}
+  .hero img{width:64px;height:64px;border-radius:16px;flex:none;box-shadow:0 4px 12px rgba(59,130,246,.18);}
+  .hero h1{margin:0;font-size:20px;letter-spacing:.2px;}
+  .hero p{margin:4px 0 0;color:var(--muted);font-size:13px;}
+  .badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#eef4ff;color:var(--accent-d);margin-left:6px;vertical-align:2px;}
+  .dl{
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    width:100%;margin-top:18px;padding:15px 18px;border:0;border-radius:14px;
+    background:linear-gradient(180deg,var(--accent),var(--accent-d));color:#fff;
+    font-size:16px;font-weight:600;text-decoration:none;
+    box-shadow:0 6px 16px rgba(59,130,246,.28);
+  }
+  .dl:active{transform:translateY(1px);}
+  .sub{margin:10px 0 0;text-align:center;color:var(--muted);font-size:12px;}
+  .qrbox{margin-top:18px;padding-top:18px;border-top:1px dashed var(--line);text-align:center;}
+  .qrbox img{width:190px;height:190px;image-rendering:pixelated;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px;}
+  .qrbox p{margin:10px 0 0;color:var(--muted);font-size:12.5px;}
+  h2{font-size:14px;margin:0 0 12px;color:var(--muted);font-weight:600;letter-spacing:.3px;}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  th,td{padding:9px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);}
+  tr:last-child th,tr:last-child td{border-bottom:0;}
+  th{width:88px;color:var(--muted);font-weight:500;white-space:nowrap;}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;color:#344054;}
+  ol{margin:0;padding-left:20px;}
+  ol li{margin:6px 0;}
+  .note{background:var(--warn-bg);border:1px solid #fed7aa;color:var(--warn);border-radius:12px;padding:12px 14px;font-size:13px;margin-top:14px;}
+  .note b{color:#92400e;}
+  .log{font-size:13.5px;}
+  .log li{margin:7px 0;}
+  .log b{color:var(--fg);}
+  .links a{display:flex;justify-content:space-between;align-items:center;padding:13px 2px;border-bottom:1px solid var(--line);color:var(--accent-d);text-decoration:none;font-size:14px;}
+  .links a:last-child{border-bottom:0;}
+  footer{text-align:center;color:var(--muted);font-size:12px;line-height:1.8;margin-top:8px;}
+  .muted{color:var(--muted);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="card">
+    <div class="hero">
+      <img src="../icon-192.png" alt="两融看板" />
+      <div>
+        <h1>两融看板<span class="badge">Android</span></h1>
+        <p>沪深京 A 股两融余额 · 股指期货持仓 · 每个交易日自动更新</p>
+      </div>
+    </div>
+
+    <a class="dl" href="agu-1.8.apk" download="两融看板-1.8.apk">⬇ 下载安装包 · 1.8（613 KB）</a>
+    <p class="sub">安卓 6.0 及以上 · 仅需联网权限 · 无广告 · 无第三方 SDK</p>
+
+    <div class="qrbox">
+      <img src="qr.png" alt="扫码下载" />
+      <p>用另一台手机扫码打开本页<br />电脑上直接点上面的按钮也行</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>版本信息</h2>
+    <table>
+      <tr><th>版本</th><td>1.8（versionCode 9）</td></tr>
+      <tr><th>更新</th><td>2026-12-30</td></tr>
+      <tr><th>大小</th><td>613 KB</td></tr>
+      <tr><th>适用</th><td>Android 6.0+（API 23 起），targetSdk 34</td></tr>
+      <tr><th>权限</th><td>仅「访问网络」，不申请位置、相机、麦克风、通讯录、存储</td></tr>
+      <tr><th>签名</th><td>自签名证书（CN=AGU Dashboard），v1 / v2 / v3 三种方案</td></tr>
+      <tr><th>SHA-256</th><td><code>5828cbe1c239d099010cc7882bd507bb2726a2c1f1207f7b5858785d7c68639c</code></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>安装步骤</h2>
+    <ol>
+      <li>点上面按钮下载 APK，浏览器提示「文件可能有害」时选<b>保留 / 仍然下载</b>。</li>
+      <li>打开文件安装，系统提示「未知来源」时，允许当前浏览器或文件管理器安装应用。</li>
+      <li>华为 / 荣耀提示「应用未经安全检测」、小米处于「纯净模式」拦截时，选<b>继续安装 / 仍然安装</b>。</li>
+      <li>装完打开，首屏会弹隐私政策，读过后点「同意并继续」即可。</li>
+    </ol>
+    <div class="note">
+      <b>为什么会有风险提示？</b> 这个应用没有上架应用商店，系统判断不了它的来源，所以按惯例提示。文件是本页同名安装包，可用上面的 SHA-256 自行核对。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>更新日志</h2>
+    <ul class="log" style="margin:0;padding-left:20px;">
+      <li><b>1.8</b> · 首页头部新增「打赏」，微信 / 支付宝两张码一点就弹</li>
+      <li><b>1.7</b> · 首页头部新增「下载」入口，一点就弹出下载页二维码</li>
+      <li><b>1.6</b> · 关于页新增「分享给朋友 / 换机重装」，内置下载页二维码</li>
+      <li><b>1.5</b> · 关于页「捐助」上移，打开即可看到；去掉占位备案号</li>
+      <li><b>1.4</b> · 新增微信 / 支付宝捐助码，点码可放大</li>
+      <li><b>1.3</b> · 新增「作者与开源」，GitHub 主页可点击</li>
+      <li><b>1.2</b> · 反馈渠道改为邮箱 + QQ + 微信</li>
+      <li><b>1.1</b> · 审核版：页面内置、原生网络层、原生头部栏、隐私政策、每分钟自动刷新</li>
+      <li><b>1.0</b> · 首个可安装版本</li>
+    </ul>
+  </div>
+
+  <div class="card links">
+    <h2>也可以这样看</h2>
+    <a href="../">网页版看板 <span>›</span></a>
+    <a href="https://github.com/wuquanmilk" target="_blank" rel="noopener">作者 GitHub <span>›</span></a>
+  </div>
+
+  <footer>
+    个人自用行情工具 · 数据来自交易所公开披露<br />
+    不构成任何投资建议 · 反馈：wuquanmilk@gmail.com
+  </footer>
+</div>
+</body>
+</html>

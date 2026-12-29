@@ -2,6 +2,7 @@
   Cache-Control: no-cache
 
 /manifest.json
+  Content-Type: application/manifest+json
   Cache-Control: public, max-age=3600
 
 /icon-192.png
@@ -11,4 +12,12 @@
   Cache-Control: public, max-age=604800
 
 /icon-180.png
+  Cache-Control: public, max-age=604800
+
+/app/agu-1.8.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="agu-1.8.apk"
+  Cache-Control: public, max-age=86400
+
+/app/qr.png
   Cache-Control: public, max-age=604800

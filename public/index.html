@@ -34,6 +34,15 @@ body{
   -webkit-font-smoothing:antialiased
 }
 .wrap{max-width:1180px;margin:auto;padding:26px 22px 46px;padding-bottom:calc(46px + env(safe-area-inset-bottom))}
+.sheet{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(15,23,40,.42);padding:0}
+.sheet.hidden{display:none}
+.sheet-card{width:100%;max-width:460px;background:#fff;border-radius:18px 18px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -8px 30px rgba(15,23,40,.18);animation:sheetUp .18s ease-out}
+@keyframes sheetUp{from{transform:translateY(14px)}to{transform:none}}
+.sheet-card h3{margin:0 0 12px;font-size:16px}
+.sheet-card ol{margin:0 0 16px;padding-left:20px;color:#3b465c;font-size:14px;line-height:1.7}
+.sheet-card .btn{width:100%}
+@media(min-width:720px){.sheet{align-items:center}.sheet-card{border-radius:16px}}
 .btn.ghost{color:var(--blue);border-color:#cddffb;background:#f7faff}
 .btn.ghost:hover:not(:disabled){background:#ecf4ff;border-color:#a9c8f7}
 
@@ -287,6 +296,14 @@ tbody tr:hover td{background:#fafcff}
   <div class="scroll-hint">表格可左右滑动，查看融资余额和融券余额明细</div>
 </section>
 
+<div class="sheet hidden" id="installSheet" role="dialog" aria-modal="true" aria-labelledby="installTitle">
+  <div class="sheet-card">
+    <h3 id="installTitle">添加到手机桌面</h3>
+    <ol id="installSteps"></ol>
+    <button type="button" class="btn primary" id="installOk">知道了</button>
+  </div>
+</div>
+
 <div class="foot">
   数据口径：融资余额、融券余额、两融余额均以人民币元存储并换算为亿元（÷100,000,000）；两融余额 = 融资 + 融券。
   数据源为东方财富公开的市场融资融券历史汇总接口，按“全部市场”口径读取；最终请以沪深北交易所正式披露为准。
@@ -298,6 +315,8 @@ tbody tr:hover td{background:#fafcff}
   <a href="https://www.sse.com.cn/market/othersdata/margin/sum/" target="_blank" rel="noopener">上交所融资融券汇总</a>　
   <a href="https://www.szse.cn/disclosure/margin/margin/index.html" target="_blank" rel="noopener">深交所融资融券数据</a>　
   <a href="https://www.bse.cn/" target="_blank" rel="noopener">北京证券交易所</a>
+  <br>
+  想在手机桌面上全屏打开，可以 <a href="/app/">下载安卓 App</a>，或点右上角「＋ 添加到桌面」。
 </div>
 
 </div>
@@ -968,7 +987,49 @@ tbody tr:hover td{background:#fafcff}
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+  // 微信/QQ/抖音/微博等 App 内置浏览器：没有安装入口，必须先「在浏览器中打开」
+  const inAppBrowser = /MicroMessenger|QQ\/|Weibo|aweme|BytedanceWebview|NewsArticle|baiduboxapp|AlipayClient|; wv\)/i
+    .test(navigator.userAgent);
+
   let deferredPrompt = null;
+
+  function openInstallSheet() {
+    const steps = inAppBrowser
+      ? [
+          '当前是在 App 的内置浏览器里打开的，这里没有安装入口。',
+          '点右上角「…」，选「在浏览器中打开」（或「用 Chrome 打开」）。',
+          '在 Chrome 里再点本页右上角的「＋ 添加到桌面」，会弹出系统安装框。'
+        ]
+      : isIOS
+        ? [
+            '点 Safari 底部的「分享」按钮。',
+            '往下滑，选「添加到主屏幕」。',
+            '点右上角「添加」，桌面就会出现图标，打开即全屏。'
+          ]
+        : [
+            '点浏览器右上角的「⋮」菜单。',
+            '选「安装应用」或「添加到主屏幕」。',
+            '确认后桌面出现图标，打开就是全屏，不带地址栏。'
+          ];
+
+    const list = $('installSteps');
+    list.textContent = '';
+    steps.forEach((text) => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      list.appendChild(li);
+    });
+    $('installSheet').classList.remove('hidden');
+  }
+
+  function closeInstallSheet() {
+    $('installSheet').classList.add('hidden');
+  }
+
+  $('installOk').addEventListener('click', closeInstallSheet);
+  $('installSheet').addEventListener('click', (event) => {
+    if (event.target === $('installSheet')) closeInstallSheet();
+  });
 
   if (standalone) {
     installBtn.style.display = 'none';
@@ -976,17 +1037,12 @@ tbody tr:hover td{background:#fafcff}
     installBtn.addEventListener('click', async () => {
       if (deferredPrompt) {
         deferredPrompt.prompt();
-        await deferredPrompt.userChoice;
+        const choice = await deferredPrompt.userChoice;
         deferredPrompt = null;
-        installBtn.style.display = 'none';
+        if (choice && choice.outcome === 'accepted') installBtn.style.display = 'none';
         return;
       }
-      showAlert(
-        isIOS
-          ? '添加到桌面：点 Safari 底部「分享」，往下滑选「添加到主屏幕」，再点右上角「添加」。'
-          : '添加到桌面：点浏览器右上角菜单，选「安装应用」或「添加到主屏幕」。',
-        'info'
-      );
+      openInstallSheet();
     });
   }
 
