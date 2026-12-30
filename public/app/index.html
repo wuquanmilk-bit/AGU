@@ -53,11 +53,15 @@
   .log b{color:var(--fg);}
   .links a{display:flex;justify-content:space-between;align-items:center;padding:13px 2px;border-bottom:1px solid var(--line);color:var(--accent-d);text-decoration:none;font-size:14px;}
   .links a:last-child{border-bottom:0;}
-  footer{text-align:center;color:var(--muted);font-size:12px;line-height:1.8;margin-top:8px;}
+  footer{text-align:center;color:var(--muted);font-size:12px;line-height:1.9;margin-top:8px;}
+  #wxbar{display:none;margin:0 auto 14px;max-width:560px;padding:11px 14px;
+    background:#111827;color:#fff;font-size:12.5px;line-height:1.65;text-align:center;border-radius:12px;}
+  #wxbar b{color:#93c5fd;}
   .muted{color:var(--muted);}
 </style>
 </head>
 <body>
+<div id="wxbar">微信里不能直接下载安装包：点右上角 <b>⋯</b> → <b>在浏览器打开</b>，再点下载按钮</div>
 <div class="wrap">
 
   <div class="card">
@@ -69,7 +73,7 @@
       </div>
     </div>
 
-    <a class="dl" href="agu-1.8.apk" download="两融看板-1.8.apk">⬇ 下载安装包 · 1.8（613 KB）</a>
+    <a class="dl" href="agu-1.9.apk" download="两融看板-1.9.apk">⬇ 下载安装包 · 1.9（613 KB）</a>
     <p class="sub">安卓 6.0 及以上 · 仅需联网权限 · 无广告 · 无第三方 SDK</p>
 
     <div class="qrbox">
@@ -81,13 +85,13 @@
   <div class="card">
     <h2>版本信息</h2>
     <table>
-      <tr><th>版本</th><td>1.8（versionCode 9）</td></tr>
+      <tr><th>版本</th><td>1.9（versionCode 10）</td></tr>
       <tr><th>更新</th><td>2026-12-30</td></tr>
       <tr><th>大小</th><td>613 KB</td></tr>
       <tr><th>适用</th><td>Android 6.0+（API 23 起），targetSdk 34</td></tr>
       <tr><th>权限</th><td>仅「访问网络」，不申请位置、相机、麦克风、通讯录、存储</td></tr>
       <tr><th>签名</th><td>自签名证书（CN=AGU Dashboard），v1 / v2 / v3 三种方案</td></tr>
-      <tr><th>SHA-256</th><td><code>5828cbe1c239d099010cc7882bd507bb2726a2c1f1207f7b5858785d7c68639c</code></td></tr>
+      <tr><th>SHA-256</th><td><code>d970bae55ea91d713329791df9fd2d6e402e4b7ce772890953114112d3562ce8</code></td></tr>
     </table>
   </div>
 
@@ -107,6 +111,7 @@
   <div class="card">
     <h2>更新日志</h2>
     <ul class="log" style="margin:0;padding-left:20px;">
+      <li><b>1.9</b> · 首页新增「AI 导航」标签，点开在应用内直接逛 z.hzai.website，返回键回到看板</li>
       <li><b>1.8</b> · 首页头部新增「打赏」，微信 / 支付宝两张码一点就弹</li>
       <li><b>1.7</b> · 首页头部新增「下载」入口，一点就弹出下载页二维码</li>
       <li><b>1.6</b> · 关于页新增「分享给朋友 / 换机重装」，内置下载页二维码</li>
@@ -130,5 +135,11 @@
     不构成任何投资建议 · 反馈：wuquanmilk@gmail.com
   </footer>
 </div>
+<script>
+  // 微信 / QQ 内置浏览器会拦截 APK 下载，先提示用户转到系统浏览器
+  if (/MicroMessenger|QQ\/|Weibo|aweme/i.test(navigator.userAgent)) {
+    document.getElementById('wxbar').style.display = 'block';
+  }
+</script>
 </body>
 </html>
