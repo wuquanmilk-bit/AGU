@@ -14,7 +14,7 @@
 /icon-180.png
   Cache-Control: public, max-age=604800
 
-/app/agu-1.9.apk
+/app/agu-1.9.1.apk
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment; filename="agu-1.8.apk"
   Cache-Control: public, max-age=86400
